@@ -105,6 +105,7 @@
 - **Premiere keyboard shortcuts checked on every machine** (Settings → Premiere keyboard shortcuts), after a colleague's computer couldn't build: PodCutter presses Cut to Camera for Build as multicam and Edit > Label for the shot colours, and those keys differ from machine to machine.
   - PodCutter now reads the shortcut set Premiere is actually using (named in Premiere's prefs), including Premiere's own defaults from its install folder. Before, it only looked for an edited set in your Documents, so a computer that never changed a shortcut had none to find, and it took the newest edited set even if another was in use.
   - Lists each shortcut PodCutter needs (Cut to Camera for each camera angle, the label colours in use, and the colour new sequences get), ✓ or ✗ with a suggested free key. A yellow box on the Multicam tab says when something is missing.
+  - **Updater:** if Windows PowerShell's Expand-Archive finishes without unpacking the update (seen on GitHub's Windows runner in November 2026), it unpacks with Windows' built-in tar instead, and a failure says what each method did.
   - **Add the missing shortcuts…** asks first, then saves a copy of your set with them added as a set called **PodCutter** (yours isn't touched); you choose it in Edit → Keyboard Shortcuts. Or follow **Set them by hand instead**.
 
 ## v0.23 (added)

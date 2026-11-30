@@ -162,15 +162,32 @@
     var get = release.file
       ? new Promise(function (resolve, reject) { onProgress("copy", 0); fs.copyFile(release.file, zip, function (e) { e ? reject(e) : resolve(zip); }); })
       : download(release.url, zip, function (f) { onProgress("download", f); });
-    var ps = "powershell.exe";
+    var ps = "powershell.exe", dest = path.join(work, "x"), tried = [];
+    function installerDir() {
+      var list = [];
+      try { list = fs.readdirSync(dest); } catch (e) { /* nothing unpacked */ }
+      return list.map(function (f) { return path.join(dest, f); }).filter(function (f) { return fs.existsSync(path.join(f, "install.ps1")); })[0];
+    }
+    function attempt(name, cmd, args) {
+      return run(cmd, args).then(function (out) { tried.push(name + ": " + (out.trim().slice(-300) || "no output")); },
+        function (e) { tried.push(name + ": " + e.message.slice(-300)); });
+    }
     return get.then(function () {
       onProgress("unpack", 0);
-      return run(ps, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
-        "Expand-Archive -LiteralPath '" + zip.replace(/'/g, "''") + "' -DestinationPath '" + work.replace(/'/g, "''") + "\\x' -Force"]);
+      fs.mkdirSync(dest, { recursive: true });
+      return attempt("Expand-Archive", ps, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+        "$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath '" + zip.replace(/'/g, "''") + "' -DestinationPath '" + dest.replace(/'/g, "''") + "' -Force"]);
     }).then(function () {
-      var top = fs.readdirSync(path.join(work, "x")).map(function (f) { return path.join(work, "x", f); })
-        .filter(function (f) { return fs.existsSync(path.join(f, "install.ps1")); })[0];
-      if (!top) throw new Error("The update package has no installer in it.");
+      // Expand-Archive has been seen to finish without unpacking anything; Windows 10+ also has tar, which reads zips.
+      if (installerDir()) return null;
+      var tar = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe");
+      return attempt("tar", fs.existsSync(tar) ? tar : "tar", ["-xf", zip, "-C", dest]);
+    }).then(function () {
+      var top = installerDir();
+      if (!top) {
+        var got = []; try { got = fs.readdirSync(dest); } catch (e) { /* none */ }
+        throw new Error("The update package has no installer in it (unpacked: " + (got.join(", ") || "nothing") + "; " + tried.join("; ") + ").");
+      }
       // Compare manifests before the installer overwrites the old one.
       // Moving from the old PodDirector folder to PodCutter always needs a restart: Premiere loads panels by folder.
       if (opts.extensionRoot) restart = path.basename(opts.extensionRoot) !== "PodCutter" ||
