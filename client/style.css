@@ -189,3 +189,12 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .framing-row { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 canvas.thumb { width: 72px; height: 40px; border-radius: 3px; image-rendering: auto; background: #111; }
 .why { grid-column: 1 / -1; line-height: 1.5; }
+/* Premiere keyboard shortcut setup */
+.warn-card { border: 1px solid var(--warn); }
+.warn-card p { margin: 0 0 6px; }
+.kbd-row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--line); }
+.kbd-row.ok span:first-child { color: var(--ok); }
+.kbd-row.missing span:first-child { color: var(--warn); }
+.kbd-row .mono { color: var(--muted); text-align: right; }
+#kbdSetupCard details { margin-top: 8px; }
+#kbdSetupCard ol { padding-left: 18px; margin: 6px 0; }

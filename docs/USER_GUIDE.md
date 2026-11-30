@@ -17,6 +17,11 @@ Everything runs on your own computer. There are no accounts, no internet connect
 2. Unzip `PodCutter-…-Windows.zip`.
 3. Double-click **Install PodCutter.bat**. If Windows SmartScreen warns you, click **More info → Run anyway**.
 4. Start Premiere and open **Window → Extensions → PodCutter**.
+5. **Check the keyboard shortcuts** (each new computer, before the first episode). PodCutter presses Premiere shortcuts for two jobs that scripts can't do: **Build as multicam** uses **Cut to Camera 1, 2, …** to switch angles, and **Label shots by camera** uses **Edit > Label > *colour*** to colour the pieces. Every machine's shortcuts can differ, so open **Settings → Premiere keyboard shortcuts**:
+   - A ✓ line is ready. A ✗ line has no shortcut PodCutter can type, with a suggested free key next to it. While anything is missing, the Multicam tab shows a yellow **Premiere shortcuts needed** box.
+   - **Add the missing shortcuts…** lists what it will add and asks first. It saves a copy of your current shortcut set with them added, as a set called **PodCutter**; your own set isn't changed. Then in Premiere: **Edit → Keyboard Shortcuts → Keyboard Layout Preset → PodCutter → OK** (restart Premiere first if PodCutter isn't in the list), and click **Check again**.
+   - **Set them by hand instead** walks through doing it in Edit → Keyboard Shortcuts yourself.
+   - Premiere's own default shortcuts already include Cut to Camera (Ctrl+1, Ctrl+2, …) but no label colours. The plain **Build cut** (stacked camera tracks) needs no shortcuts at all.
 
 To remove it, double-click **Uninstall PodCutter.bat**. Your presets and transcripts in `Documents\PodCutter` are kept.
 
@@ -281,7 +286,7 @@ If a sequence's cameras get nested after you set it up, and its saved setup stil
 
 **Label shots by camera** (on by default): after a build, each camera's shots get the label colour picked under **Label** on its row in Cameras, any of Premiere's 16 colours or **No label**. By default the wide has no label and the other cameras are Rose, whichever angle the wide is on, so the solo-cam shots stand out. Saved setups keep the colours. Only the timeline clips change, not the source in the project.
 
-Scripts often can't set a clip's label colour, so a multicam build does it the same way it cuts. Give **Edit > Label > *your colour*** a keyboard shortcut (**Edit > Keyboard Shortcuts**, search "Rose", for example, and press a key combination such as Ctrl+Alt+Shift+R). Once the cuts are typed, PodCutter selects each camera's pieces and presses its colour's shortcut, while the Timeline still has focus. Every colour in use needs a shortcut for this; the note under **Label shots by camera** shows the shortcuts it found and which colours still need one. On a recut or restore, pieces of unlabelled cameras get their original colour back if that colour has a shortcut too. Without a shortcut, and for stacked builds, PodCutter tries the script call and the Log says what happened.
+Scripts often can't set a clip's label colour, so a multicam build does it the same way it cuts. Give **Edit > Label > *your colour*** a keyboard shortcut: **Settings → Premiere keyboard shortcuts** adds the ones that are missing (section 1, step 5), or set one in **Edit > Keyboard Shortcuts** (search "Rose", for example, and press a key combination such as Alt+Shift+R). Once the cuts are typed, PodCutter selects each camera's pieces and presses its colour's shortcut, while the Timeline still has focus. Every colour in use needs a shortcut for this; the note under **Label shots by camera** shows the shortcuts it found and which colours still need one. On a recut or restore, pieces of unlabelled cameras get their original colour back if that colour has a shortcut too. Without a shortcut, and for stacked builds, PodCutter tries the script call and the Log says what happened.
 
 If the multicam clip doesn't reach somewhere the plan does, there's no footage there to switch. This is common at the very end, where the audio or the Out mark runs a few seconds past the cameras. The build skips those stretches and says where. A gap in the middle is skipped too, and the angle is set again where the footage resumes.
 
@@ -315,6 +320,7 @@ Updates can come from two places:
 | The camera follows the wrong person | Open ⚙ on that speaker and look at the level bar. If the white threshold line sits inside the bleed, set the threshold manually above it, or lower **Bleed rejection**. |
 | Too many quick cuts | Raise **Minimum close-up**, lower **Max cuts / min**, or switch to **Calm discussion**. Under Advanced, raise **Reaction delay**. |
 | Reactions feel random | Lower **Reaction frequency**, or turn off **Reacts on screen** for the chatty listener. |
+| Build as multicam stops with "needs a … shortcut", or the shots aren't labelled, on another computer | That computer's Premiere shortcuts differ. Open **Settings → Premiere keyboard shortcuts** and add the missing ones (section 1, step 5). |
 | PodCutter cuts to the dolly while it's still moving | Raise **Settle time**, or lower **Steady below**. |
 | The dolly is hardly used | Check its movement lane. If it's mostly amber, raise **Steady below** a little or turn on **Slow moves on air**. |
 | Build is slow on a long show | Razoring runs about 20–50 ms per edit. Leave **Leave the bottom camera whole** on: the wide on V1 isn't cut at all, and the cameras above it are only cut where they switch on or off. |

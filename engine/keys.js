@@ -121,6 +121,190 @@
     return files;
   }
 
+  // ---------------------------------------------------------------- which shortcut set is active
+
+  /** A tag's text in Premiere's prefs XML, or null. */
+  function prefValue(prefsXml, tag) {
+    var m = new RegExp("<" + tag.replace(/\./g, "\\.") + ">([^<]*)</").exec(String(prefsXml || ""));
+    return m ? m[1] : null;
+  }
+  /** The active keyboard shortcut set's file name ("[Custom].kys", "Adobe Premiere Pro Defaults.kys"), or null. */
+  function activeSetName(prefsXml) { return prefValue(prefsXml, "FE.Prefs.Shortcuts.Filename"); }
+  /** Label colours Premiere gives new items (Preferences > Labels): what un-relabelled pieces go back to. */
+  function labelDefaults(prefsXml) {
+    var get = function (k, d) { var v = prefValue(prefsXml, "BE.Prefs.LabelDefaults." + k); return v !== null && /^\d+$/.test(v) && +v < 16 ? +v : d; };
+    return { sequence: get("Sequence", 5), video: get("Video", 0), av: get("AV", 1) };
+  }
+
+  /** Premiere's install folders (C:\Program Files\Adobe\Adobe Premiere Pro 2025 …), newest first. */
+  function installFolders(roots) {
+    roots = roots || [process.env.ProgramFiles || "C:\\Program Files"];
+    var out = [];
+    roots.forEach(function (r) {
+      var base = path.join(r, "Adobe");
+      try {
+        fs.readdirSync(base).filter(function (d) { return /^Adobe Premiere Pro/i.test(d); }).forEach(function (d) { out.push(path.join(base, d)); });
+      } catch (e) { /* no Adobe folder */ }
+    });
+    return out.sort().reverse();
+  }
+  /** A built-in set (Adobe Premiere Pro Defaults.kys …) from an install's Keyboard Shortcuts folder, English first. */
+  function builtInSet(installDir, name) {
+    var base = path.join(installDir, "Keyboard Shortcuts"), langs;
+    try { langs = fs.readdirSync(base); } catch (e) { return null; }
+    langs.sort(function (a, b) { return (b === "en") - (a === "en") || a.localeCompare(b); });
+    for (var i = 0; i < langs.length; i++) {
+      var f = path.join(base, langs[i], name);
+      try { return { path: f, mtime: fs.statSync(f).mtimeMs, builtIn: true }; } catch (e) { /* not in this language */ }
+    }
+    return null;
+  }
+
+  /**
+   * The shortcut set Premiere is using: { file: { path, version, mtime, builtIn }, name, profileDir, winDir, prefs }.
+   * Premiere names it in its prefs (FE.Prefs.Shortcuts.Filename). A set you've edited lives in the profile's Win
+   * folder; an untouched one (Adobe Premiere Pro Defaults) only in Premiere's install folder, which is why a
+   * machine that never changed a shortcut has no .kys of its own. Newest Premiere version first. exact: look only in
+   * documentsDirs (not also wherever Windows keeps Documents); installRoots: where Program Files is (tests).
+   */
+  function activeShortcuts(documentsDirs, installRoots, exact) {
+    var profiles = [];
+    (exact ? documentsDirs : documentsFolders(documentsDirs)).forEach(function (d) {
+      var base = path.join(d, "Adobe", "Premiere Pro");
+      try {
+        fs.readdirSync(base).forEach(function (ver) {
+          try {
+            fs.readdirSync(path.join(base, ver)).filter(function (p) { return /^Profile-/.test(p); }).forEach(function (p) {
+              profiles.push({ version: ver, dir: path.join(base, ver, p) });
+            });
+          } catch (e) { /* not a folder */ }
+        });
+      } catch (e) { /* no Premiere settings here */ }
+    });
+    profiles.sort(function (a, b) { return parseFloat(b.version) - parseFloat(a.version); });
+    var installs = installFolders(installRoots);
+    for (var i = 0; i < profiles.length; i++) {
+      var pr = profiles[i], winDir = path.join(pr.dir, "Win"), prefs = null;
+      try { prefs = fs.readFileSync(path.join(pr.dir, "Adobe Premiere Pro Prefs"), "utf8"); } catch (e) { /* no prefs yet */ }
+      var name = activeSetName(prefs), file = null;
+      if (name) {
+        try { file = { path: path.join(winDir, name), mtime: fs.statSync(path.join(winDir, name)).mtimeMs, builtIn: false }; }
+        catch (e) {
+          // Not edited: Premiere's own copy. Prefer the install whose year matches the profile (25.0 = 2025).
+          var year = String(2000 + Math.floor(parseFloat(pr.version)));
+          var order = installs.filter(function (d) { return d.indexOf(year) >= 0; }).concat(installs);
+          for (var j = 0; j < order.length && !file; j++) file = builtInSet(order[j], name);
+        }
+      }
+      if (!file) { // no prefs to go by: the newest set in the profile, else Premiere's defaults
+        var own = shortcutFilesIn(path.dirname(path.dirname(path.dirname(path.dirname(pr.dir))))).filter(function (f) { return f.version === pr.version; })
+          .sort(function (a, b) { return b.mtime - a.mtime; })[0];
+        if (own) { file = own; file.builtIn = false; name = path.basename(own.path); }
+        else for (var k = 0; k < installs.length && !file; k++) { file = builtInSet(installs[k], "Adobe Premiere Pro Defaults.kys"); name = "Adobe Premiere Pro Defaults.kys"; }
+      }
+      if (file) { file.version = pr.version; return { file: file, name: name, profileDir: pr.dir, winDir: winDir, prefs: prefs }; }
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- what PodCutter needs, and adding it
+
+  /**
+   * The shortcuts PodCutter presses: Cut to Camera 1..cameras (multicam builds), and Edit > Label for each colour
+   * in labels (labelling shots by camera). [{ cmd, name, kind, index }]
+   */
+  function requirements(opts) {
+    var out = [];
+    for (var i = 1; i <= (opts.cameras || 0); i++) out.push({ cmd: "cmd.multicam.choose.camera." + i, name: "Cut to Camera " + i, kind: "camera", index: i });
+    (opts.labels || []).forEach(function (n) {
+      if (n >= 0 && n < 16 && !out.some(function (r) { return r.kind === "label" && r.index === n; }))
+        out.push({ cmd: "cmd.edit.label." + n, name: "Label > " + LABELS[n], kind: "label", index: n });
+    });
+    return out;
+  }
+  /** Each requirement with its key: [{ ...req, keys, usable, label, ok }]. */
+  function checkRequirements(shortcuts, reqs) {
+    return reqs.map(function (r) {
+      var k = commandKey(shortcuts, r.cmd), o = {};
+      Object.keys(r).forEach(function (x) { o[x] = r[x]; });
+      o.keys = k.keys; o.usable = k.usable; o.label = k.label; o.ok = !!k.usable;
+      return o;
+    });
+  }
+
+  // Suggested keys: Cut to Camera N = Ctrl+N (Premiere's own default); labels Alt+Shift+<a letter of the colour>.
+  var LABEL_LETTERS = "VICLEFRMPBTGNHWY";
+  function candidates(req) {
+    var list = [];
+    if (req.kind === "camera") {
+      var d = String(req.index % 10);
+      list.push({ key: d, ctrl: true, alt: false, shift: false }, { key: d, ctrl: true, alt: true, shift: false }, { key: d, ctrl: true, alt: false, shift: true });
+    } else {
+      var l = LABEL_LETTERS.charAt(req.index);
+      list.push({ key: l, ctrl: false, alt: true, shift: true }, { key: l, ctrl: true, alt: true, shift: true });
+      var spare = "0123456789".split("").concat("ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""));
+      spare.forEach(function (c) { list.push({ key: c, ctrl: true, alt: true, shift: true }); });
+    }
+    return list;
+  }
+  function sameKey(a, b) { return a.key !== null && b.key !== null && a.key.toUpperCase() === b.key.toUpperCase() && !!a.ctrl === !!b.ctrl && !!a.alt === !!b.alt && !!a.shift === !!b.shift; }
+  /** Who already has this key in the global or Timeline context (the ones that fire in the Timeline), or null. */
+  function keyOwner(shortcuts, key) {
+    var cmds = Object.keys(shortcuts);
+    for (var i = 0; i < cmds.length; i++) {
+      var hit = shortcuts[cmds[i]].some(function (k) { return (k.context === "global" || k.context === "timeline") && sameKey(k, key); });
+      if (hit) return cmds[i];
+    }
+    return null;
+  }
+  /**
+   * Keys for the requirements that have none: [{ req, key: { key, ctrl, alt, shift }, label }], each free in the
+   * global and Timeline contexts (and of each other). A requirement with no free candidate is left out.
+   */
+  function planShortcuts(shortcuts, checked) {
+    var taken = [], out = [];
+    checked.filter(function (r) { return !r.ok; }).forEach(function (r) {
+      var c = candidates(r).filter(function (k) { return !keyOwner(shortcuts, k) && !taken.some(function (t) { return sameKey(t, k); }); })[0];
+      if (!c) return;
+      taken.push(c);
+      out.push({ req: r, key: c, label: describe(c) });
+    });
+    return out;
+  }
+
+  /**
+   * The .kys text with these shortcuts added in the global context. A command that's listed without a key gets
+   * the key; otherwise it's a new item (the item count goes up). Everything else is left byte for byte.
+   */
+  function addShortcuts(xml, adds) {
+    xml = String(xml);
+    var open = /<context\.global[^>]*>/.exec(xml), close = xml.indexOf("</context.global>");
+    if (!open || close < 0) throw new Error("This shortcuts file has no global section.");
+    var start = open.index + open[0].length, body = xml.slice(start, close);
+    var nl = /\r\n/.test(xml) ? "\r\n" : "\n";
+    var indent = (/\n([ \t]*)<item\./.exec(body) || [null, "\t\t\t"])[1];
+    var inner = (/<item\.\d+[^>]*>\r?\n([ \t]*)</.exec(body) || [null, indent + "\t"])[1];
+    var maxIdx = -1, re = /<item\.(\d+)/g, m;
+    while ((m = re.exec(body))) maxIdx = Math.max(maxIdx, +m[1]);
+    var added = 0;
+    adds.forEach(function (a) {
+      var k = a.key, vk = String(CHAR_FLAG + k.key.toUpperCase().charCodeAt(0));
+      var keyLines = "<virtualkey>" + vk + "</virtualkey>" + nl + inner + "<modifier.ctrl>" + !!k.ctrl + "</modifier.ctrl>" + nl +
+        inner + "<modifier.alt>" + !!k.alt + "</modifier.alt>" + nl + inner + "<modifier.shift>" + !!k.shift + "</modifier.shift>" + nl + inner;
+      // A bare entry for the command (listed, no key): give it the key.
+      var bare = new RegExp("(<item\\.\\d+[^>]*>\\s*)(<commandname>" + a.req.cmd.replace(/\./g, "\\.") + "</commandname>\\s*</item\\.\\d+>)");
+      var hit = bare.exec(body);
+      if (hit && !/<virtualkey>/.test(hit[0])) { body = body.replace(bare, function (all, head, tail) { return head + keyLines + tail; }); return; }
+      maxIdx++; added++;
+      var item = indent + '<item.' + maxIdx + ' Version="1">' + nl + inner + keyLines + "<commandname>" + a.req.cmd + "</commandname>" + nl + indent + "</item." + maxIdx + ">" + nl;
+      var cnt = /([ \t]*)<itemcount>(\d+)<\/itemcount>/.exec(body);
+      if (cnt) body = body.slice(0, cnt.index) + item + body.slice(cnt.index);
+      else body = body.replace(/[ \t]*$/, "") + item + indent.slice(1);
+    });
+    if (added) body = body.replace(/<itemcount>(\d+)<\/itemcount>/, function (all, n) { return "<itemcount>" + (+n + added) + "</itemcount>"; });
+    return xml.slice(0, start) + body + xml.slice(close);
+  }
+
   // The helper: reads commands on stdin, one per line.
   //   FG                        -> the title of the window in front
   //   KEY <charCode> <c> <a> <s> -> types that key with modifiers (1/0), only if Premiere is in front;
@@ -200,5 +384,7 @@
   }
 
   return { parseShortcuts: parseShortcuts, cutToCameraKeys: cutToCameraKeys, commandKey: commandKey, labelKey: labelKey, LABELS: LABELS, describe: describe,
-           findShortcutFiles: findShortcutFiles, documentsFolders: documentsFolders, startSender: startSender };
+           findShortcutFiles: findShortcutFiles, documentsFolders: documentsFolders, startSender: startSender,
+           activeSetName: activeSetName, labelDefaults: labelDefaults, activeShortcuts: activeShortcuts, installFolders: installFolders,
+           requirements: requirements, checkRequirements: checkRequirements, planShortcuts: planShortcuts, addShortcuts: addShortcuts, keyOwner: keyOwner };
 });

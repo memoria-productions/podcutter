@@ -38,6 +38,11 @@
   <!-- ====================================================== MULTICAM -->
   <section class="page active" id="page-multicam">
 
+    <div class="card warn-card hidden" id="kbdSetupNote">
+      <p class="small"><b>Premiere shortcuts needed.</b> <span id="kbdSetupNoteText"></span></p>
+      <div class="actions two"><button id="btnKbdSetupGo" class="btn small">Set up shortcuts</button></div>
+    </div>
+
     <div class="card">
       <div class="card-head">
         <h2>Show setup <small>who's on mic, which cameras</small></h2>
@@ -243,6 +248,28 @@
         <button id="btnReload" class="btn ghost small" title="Reload the panel and its Premiere script from disk, e.g. after an update. Your settings are kept.">Reload PodCutter</button>
       </div>
       <div id="updateStatus" class="muted small"></div>
+    </div>
+
+    <div class="card" id="kbdSetupCard">
+      <h2>Premiere keyboard shortcuts</h2>
+      <p class="muted small">Premiere has no script command to switch a multicam angle, and scripts often can't set a clip's label colour, so PodCutter presses your Premiere shortcuts for those. Every machine's shortcuts can differ: this checks the ones PodCutter needs on this one.</p>
+      <div id="kbdSetup"></div>
+      <div class="actions two">
+        <button id="btnKbdAdd" class="btn primary" disabled>Add the missing shortcuts&hellip;</button>
+        <button id="btnKbdRecheck" class="btn ghost small">Check again</button>
+      </div>
+      <p id="kbdSetupDone" class="small hidden">Next, in Premiere: <b>Edit &gt; Keyboard Shortcuts</b>, set <b>Keyboard Layout Preset</b> to <b>PodCutter</b>, then <b>OK</b>. If PodCutter isn't in the list, restart Premiere first. Then click <b>Check again</b>.</p>
+      <details class="small">
+        <summary>Set them by hand instead</summary>
+        <ol>
+          <li>In Premiere, open <b>Edit &gt; Keyboard Shortcuts</b> (Ctrl+Alt+K).</li>
+          <li>Type the command into the search box: <b>Cut to Camera 1</b>, or a label colour such as <b>Rose</b> (it's under Edit &gt; Label).</li>
+          <li>Click in the <b>Shortcut</b> column next to it and press the key suggested above (or any free letter or digit with Ctrl, Alt or Shift). If Premiere says the key is already in use, undo and pick another.</li>
+          <li>Repeat for each line marked &#x2717;, then click <b>OK</b>. Premiere saves your changes as a set called Custom.</li>
+          <li>Back here, click <b>Check again</b>.</li>
+        </ol>
+        <p class="muted">Arrow and function keys can't be used: PodCutter can only type letters, digits and symbols.</p>
+      </details>
     </div>
 
     <div class="card">

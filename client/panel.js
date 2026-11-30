@@ -1573,6 +1573,7 @@
   }
   /** Under the label switch: the shortcuts a multicam build will press, or which colours still need one. */
   function renderLabelKey() {
+    renderShortcutSetup();
     var note = $("labelKeyNote");
     if (!$("rose2").checked || !hasNode || !state.config) { note.textContent = ""; return; }
     var colors = [];
@@ -2305,12 +2306,127 @@
 
   // ------------------------------------------------ multicam by keystrokes (trial)
   var K = window.PodKeys, kbdStop = false;
-  function cutKeys() {
+  /**
+   * The shortcut set Premiere is using (see K.activeShortcuts), looked up at most every few seconds. Right after
+   * PodCutter writes PodCutter.kys, Premiere's prefs still name the old set until it next saves them; until then a
+   * PodCutter.kys newer than the prefs is taken to be the one chosen.
+   */
+  var activeCache = null;
+  function activeSet() {
     if (!hasNode || !K || !state.docsDir) return null;
-    var files = K.findShortcutFiles([path.dirname(state.docsDir)]);
-    if (!files.length) return { file: null, cams: [] };
-    try { return { file: files[0], cams: K.cutToCameraKeys(shortcutsIn(files[0]), 4) }; }
-    catch (e) { return { file: files[0], cams: [], error: e.message }; }
+    if (activeCache && Date.now() - activeCache.at < 3000) return activeCache.v;
+    var a = null;
+    try { a = K.activeShortcuts([path.dirname(state.docsDir)]); } catch (e) { a = null; }
+    if (a && a.name !== PC_SET) {
+      try {
+        var mine = path.join(a.winDir, PC_SET), mt = fs.statSync(mine).mtimeMs;
+        var pt = fs.statSync(path.join(a.profileDir, "Adobe Premiere Pro Prefs")).mtimeMs;
+        if (mt > pt && +load("kbdWrote", 0) >= mt - 5000) { a.file = { path: mine, mtime: mt, builtIn: false, version: a.file.version }; a.name = PC_SET; a.pending = true; }
+      } catch (e) { /* no PodCutter set */ }
+    }
+    activeCache = { at: Date.now(), v: a };
+    return a;
+  }
+  var PC_SET = "PodCutter.kys";
+  function cutKeys() {
+    var a = activeSet();
+    if (!a) return hasNode && K && state.docsDir ? { file: null, cams: [] } : null;
+    try { return { file: a.file, set: a, cams: K.cutToCameraKeys(shortcutsIn(a.file), 4) }; }
+    catch (e) { return { file: a.file, set: a, cams: [], error: e.message }; }
+  }
+
+  // ------------------------------------------------ keyboard shortcut setup
+  /** How many Cut to Camera keys a build needs: the highest camera angle in use (at least 2). */
+  function anglesNeeded() {
+    var n = 2;
+    ((state.config && state.config.cameras) || []).forEach(function (c) { if (c.enabled !== false) n = Math.max(n, Math.min(9, angleOfCam(c) || 0)); });
+    return n;
+  }
+  /** Label colours a build presses: each camera's, plus the colour unlabelled pieces go back to (new sequences'). */
+  function labelsNeeded(set) {
+    if (!$("rose2").checked) return [];
+    var out = [];
+    ((state.config && state.config.cameras) || []).forEach(function (c) { var n = camLabel(c); if (c.enabled !== false && n >= 0 && out.indexOf(n) < 0) out.push(n); });
+    if (!state.config || !state.config.cameras.length) out.push(labelColor());
+    var base = K.labelDefaults(set && set.prefs).sequence;
+    if (out.indexOf(base) < 0) out.push(base);
+    return out;
+  }
+  /** { set, checked: [..], missing: [..], plan: [..] } or null outside Premiere / Node. */
+  function shortcutCheck() {
+    var a = activeSet();
+    if (!a) return null;
+    var parsed;
+    try { parsed = shortcutsIn(a.file); } catch (e) { return { set: a, error: e.message, checked: [], missing: [], plan: [] }; }
+    var checked = K.checkRequirements(parsed, K.requirements({ cameras: anglesNeeded(), labels: labelsNeeded(a) }));
+    var missing = checked.filter(function (r) { return !r.ok; });
+    return { set: a, checked: checked, missing: missing, plan: K.planShortcuts(parsed, checked) };
+  }
+  function setName(a) { return a.name.replace(/\.kys$/i, "").replace(/^\[(.*)\]$/, "$1"); }
+
+  function renderShortcutSetup() {
+    var box = $("kbdSetup"), note = $("kbdSetupNote");
+    if (!box) return;
+    box.innerHTML = "";
+    var c = hasNode && K && state.docsDir ? shortcutCheck() : null;
+    if (!c) {
+      note.classList.add("hidden");
+      box.appendChild(el("p", { class: "muted small", text: hasNode && K ? "Couldn't find Premiere's settings for your user (Documents\\Adobe\\Premiere Pro), so the shortcuts can't be checked. See the steps below." : "Checked when the panel runs inside Premiere on Windows." }));
+      $("btnKbdAdd").disabled = true;
+      return;
+    }
+    box.appendChild(el("div", { class: "muted small", text: "Premiere is using the shortcut set “" + setName(c.set) + "”" +
+      (c.set.file.builtIn ? " (Premiere's own, unchanged)" : "") + (c.set.pending ? ", once you've chosen it in Edit > Keyboard Shortcuts" : "") + "." }));
+    if (c.error) box.appendChild(el("div", { class: "small", text: "Couldn't read it: " + c.error }));
+    c.checked.forEach(function (r) {
+      var row = el("div", { class: "kbd-row small " + (r.ok ? "ok" : "missing") });
+      row.appendChild(el("span", { text: (r.ok ? "✓ " : "✗ ") + r.name }));
+      var why = r.ok ? r.label : (r.label ? r.label + " can't be typed (use a letter, digit or symbol)" : "no shortcut");
+      var plan = c.plan.filter(function (p) { return p.req.cmd === r.cmd; })[0];
+      row.appendChild(el("span", { class: "mono", text: why + (plan ? " → suggest " + plan.label : "") }));
+      box.appendChild(row);
+    });
+    var uses = el("p", { class: "muted small", text: "Cut to Camera: Build as multicam switches angles with these. Label: Label shots by camera colours the pieces with these (scripts often can't). The plain Build cut needs none of them." });
+    box.appendChild(uses);
+    $("btnKbdAdd").disabled = !c.plan.length;
+    $("btnKbdAdd").textContent = c.missing.length ? "Add the " + c.plan.length + " missing shortcut" + (c.plan.length === 1 ? "" : "s") + "…" : "All set";
+    // On the Multicam tab: a nudge while something's missing.
+    note.classList.toggle("hidden", !c.missing.length);
+    if (c.missing.length) $("kbdSetupNoteText").textContent = "Premiere has no usable shortcut for " + c.missing.map(function (r) { return r.name; }).join(", ") +
+      ". Build as multicam and the shot labels need them.";
+  }
+
+  /** Write the missing shortcuts into PodCutter.kys (a copy of the set in use plus them), after asking. */
+  function addShortcutsFlow() {
+    var c = shortcutCheck();
+    if (!c || !c.plan.length) return;
+    var a = c.set, inPlace = a.name === PC_SET && !a.file.builtIn;
+    var list = c.plan.map(function (p) { return "  " + p.req.name + ": " + p.label; }).join("\n");
+    var msg = "PodCutter will add these Premiere shortcuts:\n\n" + list + "\n\n" +
+      (inPlace ? "They go into your PodCutter shortcut set (a backup is kept in Documents\\PodCutter\\backups). Restart Premiere afterwards to load them."
+        : "Your current set “" + setName(a) + "” isn't changed. PodCutter saves a copy of it with these added, as a set called “PodCutter”. Then you choose it in Premiere: Edit > Keyboard Shortcuts > Keyboard Layout Preset > PodCutter > OK.") +
+      "\n\nGo ahead?";
+    if (!window.confirm(msg)) return;
+    try {
+      var xml = fs.readFileSync(a.file.path, "utf8");
+      var out = K.addShortcuts(xml, c.plan);
+      var dest = path.join(a.winDir, PC_SET);
+      fs.mkdirSync(a.winDir, { recursive: true });
+      if (inPlace) {
+        var bdir = path.join(state.docsDir, "backups"); fs.mkdirSync(bdir, { recursive: true });
+        fs.writeFileSync(path.join(bdir, "PodCutter-" + new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-") + ".kys"), xml);
+      }
+      fs.writeFileSync(dest, out);
+      store("kbdWrote", fs.statSync(dest).mtimeMs);
+      activeCache = null; kysCache = null;
+      log("Wrote " + c.plan.length + " shortcuts to " + dest + ": " + c.plan.map(function (p) { return p.req.name + " = " + p.label; }).join(", ") + ".");
+      if (inPlace) status("Shortcuts added. Restart Premiere to load them.", "ok", 0);
+      else status("Saved the “PodCutter” shortcut set. In Premiere: Edit > Keyboard Shortcuts > Keyboard Layout Preset > PodCutter > OK (restart Premiere first if it isn't listed).", "ok", 0);
+      $("kbdSetupDone").classList.remove("hidden");
+    } catch (e) {
+      status("Couldn't write the shortcuts: " + e.message + ". Set them by hand with the steps below.", "err", 0);
+    }
+    renderShortcutSetup(); renderKbdKeys(); renderLabelKey();
   }
   /** A .kys file's shortcuts, parsed once until Premiere saves it again. */
   var kysCache = null;
@@ -2363,7 +2479,7 @@
       var c = k.cams[a - 1];
       if (c && c.usable) map[a] = c; else bad.push("camera " + a + " = " + (c && c.label ? c.label : "none"));
     });
-    if (bad.length) throw new Error("Cut to Camera needs a letter, digit or symbol shortcut (Edit > Keyboard Shortcuts) for: " + bad.join(", ") + ".");
+    if (bad.length) throw new Error("Cut to Camera needs a letter, digit or symbol shortcut for: " + bad.join(", ") + ". Settings > Premiere keyboard shortcuts can add it.");
     return { file: k.file, map: map };
   }
 
@@ -2856,9 +2972,13 @@
   $("mcInOut").checked = !!load("mcInOut", false);
   $("mcInOut").onchange = function () { store("mcInOut", this.checked); };
   $("rose2").checked = load("rose2", true) !== false;
-  $("rose2").onchange = function () { store("rose2", this.checked); renderLabelKey(); };
+  $("rose2").onchange = function () { store("rose2", this.checked); renderLabelKey(); renderShortcutSetup(); };
+  $("btnKbdAdd").onclick = addShortcutsFlow;
+  $("btnKbdRecheck").onclick = function () { activeCache = null; kysCache = null; renderShortcutSetup(); renderKbdKeys(); renderLabelKey(); };
+  $("btnKbdSetupGo").onclick = function () { document.querySelector('.tab[data-tab="settings"]').click(); $("kbdSetupCard").scrollIntoView(); };
   renderKbdKeys();
   renderLabelKey();
+  renderShortcutSetup();
   $("btnIntroMarkers").onclick = markNames;
   $("btnIntroClear").onclick = clearNames;
   $("introCut").onchange = function () { state.config.introCut = this.checked; changed(true); };
