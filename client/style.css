@@ -250,3 +250,12 @@ details.card.fold > summary { cursor: pointer; list-style: none; }
 details.card.fold > summary::-webkit-details-marker { display: none; }
 details.card.fold > summary::before { content: "\25B8  "; color: var(--muted); } details.card.fold[open] > summary::before { content: "\25BE  "; }
 details.card.fold[open] > summary { margin-bottom: 8px; }
+
+/* Earlier work (pick up where a previous session left off) */
+.pickup { border-color: var(--accent2); }
+.pickup .checklist { margin-bottom: 8px; }
+.pickup-original { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; margin-bottom: 8px; color: var(--warn); }
+.pickup-others { display: grid; gap: 3px; margin-top: 6px; }
+.pickup-other { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; padding: 2px 0; border-top: 1px solid var(--line); }
+.pickup-other span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.earlier-btn { margin-top: 6px; }

@@ -161,7 +161,8 @@
   }
 
   // --------------------------------------------------------------- scan
-  var scan = guard(function () {
+  var scan = guard(function () { return scanRun(); });
+  function scanRun() {
     status("Reading the active sequence…", "", 0.05);
     var p = inPremiere ? callHost("getSequenceInfo") : Promise.resolve(window.PD_DEMO.sequence());
     return p.then(function (info) {
@@ -191,6 +192,7 @@
         }
         state.result = null; state.curves = {}; state.motion = {}; state.framing = {};
         state.tx = { segments: null, suggestions: [], off: {}, nudges: {} };
+        state.steps = {}; state.earlier = null; state.sessionReady = false; state.sessionHold = false; hideEarlier();
         $("stepSetup").open = true;
         loadCachedTranscript();
       }
@@ -221,13 +223,276 @@
       }
       renderAll();
       status("Sequence ready. Check speakers and cameras, then Analyze.", "ok", 0);
+      return findEarlierWork(false);
     });
-  });
+  }
 
   function validConfig(c, info) {
     return c.speakers && c.cameras && c.speakers.every(function (s) { return s.audioTrack < info.audioTracks.length; }) &&
       c.cameras.every(function (cm) { return !!vtrackIn(info, cm.videoTrack); });
   }
+
+  // ------------------------------------------------- earlier work, pick up
+  // What earlier PodCutter sessions left for this sequence: a session file next to the project (setup, transcript,
+  // cleanup ticks, builds; rewritten as you work, so it travels with the project to another computer), the
+  // "… - PodCutter" copies and [PD] markers in the project, and this computer's analysis caches. Scan shows what it
+  // finds on a card; Pick up restores it and re-plans (in seconds when this computer analyzed it before).
+  state.project = null;        // { name, path } of the open project
+  state.earlier = null;        // what findEarlierWork() found
+  state.steps = {};            // { analyzedAt, builtAt, builtName } for the session file
+  state.sessionReady = false;  // the check has run for this sequence, so writing its session file is safe
+  state.sessionHold = false;   // a newer session from another computer hasn't been picked up: don't overwrite it
+  var COPY_RE = / - PodCutter( \d+)?$/;
+  var MARK_LABELS = [["[PD name] ", "name tag", "name tags"], ["[PD intro] ", "welcome marker", "welcome markers"],
+    ["[PD cut] ", "cleanup mark", "cleanup marks"], ["[PD] ", "cut marker", "cut markers"], ["[PD move] ", "camera-move marker", "camera-move markers"]];
+
+  function sessionDir() {
+    if (!hasNode) return null;
+    if (state.project && state.project.path) return path.join(path.dirname(state.project.path), "PodCutter");
+    return state.docsDir ? path.join(state.docsDir, "sessions") : null;
+  }
+  function projectBase() { return state.project && state.project.name ? String(state.project.name).replace(/\.prproj$/i, "") : "project"; }
+  function sessionFile(seqName) { var d = sessionDir(); return d ? path.join(d, safe(projectBase() + " - " + seqName) + ".podcutter-session.json") : null; }
+  function readSession(seqName) {
+    var f = sessionFile(seqName);
+    if (!f) return null;
+    try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { return null; }
+  }
+  function otherSessions() {
+    var d = sessionDir(), out = [];
+    if (!d) return out;
+    try {
+      fs.readdirSync(d).forEach(function (f) {
+        if (!/\.podcutter-session\.json$/.test(f)) return;
+        try { var o = JSON.parse(fs.readFileSync(path.join(d, f), "utf8")); if (o && o.sequence && (!o.project || o.project === projectBase())) out.push(o); } catch (e) { /* skip */ }
+      });
+    } catch (e) { /* no folder yet */ }
+    return out;
+  }
+
+  function saveSession() {
+    if (!state.seq || !state.config || !state.sessionReady || state.sessionHold || !hasNode) return;
+    debounce("session", writeSession, 2000);
+  }
+  function writeSession() {
+    if (!state.seq || state.sessionHold) return;
+    var f = sessionFile(state.seq.name);
+    if (!f) return;
+    var prev = readSession(state.seq.name) || {};
+    var rec = copyFor(state.seq), mc = mcRuns()[state.seq.sequenceID] || null, tx = state.tx;
+    if (rec) rec = { id: rec.id, name: rec.name, history: (rec.history || []).slice(-2) };
+    var doc = {
+      about: "PodCutter session for one sequence: Scan in PodCutter (any computer) offers to pick this work up.",
+      version: D.VERSION, savedAt: new Date().toISOString(), machine: os.hostname(), project: projectBase(),
+      sequence: { name: state.seq.name, sequenceID: state.seq.sequenceID },
+      config: state.config,
+      transcript: tx.segments ? { source: tx.source || "transcript", segments: tx.segments } : prev.transcript || null,
+      cleanup: tx.segments ? { lines: tx.segments.length, off: tx.off || {}, nudges: tx.nudges || {}, surgical: tx.surgical || {}, keeps: tx.keeps || {} } : prev.cleanup || null,
+      copy: rec || prev.copy || null,
+      multicam: mc || prev.multicam || null,
+      steps: Object.assign({}, prev.steps || {}, state.steps || {})
+    };
+    try {
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, JSON.stringify(doc));
+      store("sessionSeen." + state.seq.sequenceID, doc.savedAt);
+    } catch (e) {
+      if (!state.sessionWarned) { state.sessionWarned = true; log("Couldn't save the PodCutter session next to the project (" + e.message + "), so picking up will only work on this computer."); }
+    }
+  }
+
+  function waveformsCached(cfg) {
+    if (!hasNode) return false;
+    return cfg.speakers.filter(function (s) { return s.enabled !== false; }).every(function (sp) {
+      return state.curves[curveKey(sp)] || A.trackCached(speakerTrack(sp, true), { hopSec: HOP, channel: sp.channel });
+    });
+  }
+  function motionCached(cfg) {
+    if (!hasNode) return false;
+    return cfg.cameras.filter(function (c) { return c.moving && c.enabled !== false; }).every(function (c) {
+      var t = vtrack(c.videoTrack);
+      return state.motion[motionKey(c)] || !t || !t.clips || window.PodMotion.trackCached(t);
+    });
+  }
+  function when(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    return isNaN(d) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + ", " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  }
+  function markerText(marks) {
+    return MARK_LABELS.filter(function (m) { return marks[m[0]]; }).map(function (m) { return marks[m[0]] + " " + (marks[m[0]] === 1 ? m[1] : m[2]); }).join(", ");
+  }
+
+  /** Read the project (and session files) for what's been done on the open sequence, and on the others. */
+  function findEarlierWork(manual) {
+    if (!state.seq) return Promise.resolve(null);
+    var seq = state.seq;
+    var got = inPremiere ? callHost("projectWork").catch(function (e) { log("Couldn't read the project for earlier work: " + e.message); return null; })
+      : Promise.resolve(window.PD_DEMO.projectWork ? window.PD_DEMO.projectWork(seq) : null);
+    return got.then(function (pw) {
+      if (state.seq !== seq) return null;
+      state.project = pw ? { name: pw.project, path: pw.path } : null;
+      var e = earlierWork(seq, pw);
+      var seen = load("sessionSeen." + seq.sequenceID, null);
+      var here = hasNode ? os.hostname() : "";
+      // Work saved on another computer, newer than anything this one has seen: hold off writing until it's picked up.
+      state.sessionHold = !!(e.session && e.session.machine !== here && (!seen || e.session.savedAt > seen));
+      state.sessionReady = true;
+      e.newerElsewhere = state.sessionHold;
+      e.show = manual || (!state.result && (e.items.length > 0 || !!e.original));
+      state.earlier = e;
+      renderEarlier();
+      if (!e.items.length) log("No earlier PodCutter work found for " + seq.name + ".");
+      return e;
+    });
+  }
+
+  function earlierWork(seq, pw) {
+    var list = pw ? pw.sequences || [] : [], e = { items: [], others: [], original: null, copySeq: null };
+    var byId = function (id) { return list.filter(function (s) { return s.sequenceID === id; })[0] || null; };
+    var s = readSession(seq.name);
+    if (s && s.sequence && s.sequence.sequenceID !== seq.sequenceID && s.sequence.name !== seq.name) s = null;
+    e.session = s;
+    // The open sequence is a copy PodCutter built: offer the original, where the work lives.
+    if (COPY_RE.test(seq.name)) {
+      var origName = seq.name.replace(COPY_RE, "");
+      e.original = list.filter(function (x) { return x.name === origName && !x.copy; })[0] || null;
+    }
+    var localCfg = load("seq." + seq.name, null), cfg = (s && s.config) || localCfg;
+    if (cfg && cfg.speakers && cfg.cameras) {
+      var on = function (x) { return x.enabled !== false; }, locks = (cfg.overrides || []).length;
+      e.items.push({ key: "setup", label: "Setup", text: plural(cfg.speakers.filter(on).length, "speaker") + " · " + plural(cfg.cameras.filter(on).length, "camera") +
+        (locks ? " · " + plural(locks, "locked shot") : "") });
+    }
+    var lines = state.tx.segments ? state.tx.segments.length : s && s.transcript ? s.transcript.segments.length : 0;
+    if (lines) e.items.push({ key: "transcript", label: "Transcript", text: plural(lines, "line") + (state.tx.segments ? "" : ", from the session file") });
+    if (s && s.cleanup) {
+      var unticked = Object.keys(s.cleanup.off || {}).filter(function (k) { return s.cleanup.off[k]; }).length;
+      var nudged = Object.keys(s.cleanup.nudges || {}).length;
+      if (unticked || nudged) e.items.push({ key: "cleanup", label: "Cleanup choices", text: (unticked ? plural(unticked, "suggested cut") + " unticked" : "") +
+        (unticked && nudged ? ", " : "") + (nudged ? plural(nudged, "cut") + " nudged" : "") });
+    }
+    var steps = (s && s.steps) || {}, liveCfg = state.config || cfg;
+    var cached = liveCfg && waveformsCached(liveCfg) && motionCached(liveCfg);
+    if (cached || steps.analyzedAt) e.items.push({ key: "analysis", label: "Analysis", kind: cached ? "ok" : "todo",
+      text: cached ? "cached on this computer: the cut comes back in seconds" : "done " + when(steps.analyzedAt) + (s && s.machine ? " on " + s.machine : "") + "; Analyze reads it again here (a few minutes)" });
+    var rec = copyFor(seq) || (s && s.copy) || null;
+    var copies = list.filter(function (x) { return x.copy && x.name.replace(COPY_RE, "") === seq.name; });
+    e.copySeq = (rec && byId(rec.id)) || copies[copies.length - 1] || null;
+    if (e.copySeq) e.items.push({ key: "copy", label: "Built", text: "“" + e.copySeq.name + "”" + (steps.builtAt ? " on " + when(steps.builtAt) : "") + ": Recut changes it in place" });
+    var mc = mcRuns()[seq.sequenceID] || (s && s.multicam) || null;
+    if (mc && ((mc.history && mc.history.length) || mc.run)) {
+      var left = mc.run && mc.run.typed ? mc.run.typed.length - mc.run.done : 0;
+      e.items.push({ key: "multicam", label: "Multicam build", text: left ? "stopped with " + left + " cuts to go: Resume carries on" : "done: Recut multicam changes it" });
+    }
+    var me = byId(seq.sequenceID);
+    if (me && me.markerCount) e.items.push({ key: "markers", label: "Markers", text: markerText(me.markers) });
+    // Other sequences in this project with PodCutter work.
+    var seen = {};
+    seen[seq.sequenceID] = true;
+    var other = function (id, name, what) {
+      if (!id || seen[id] || COPY_RE.test(name)) return;
+      seen[id] = true; e.others.push({ id: id, name: name, what: what });
+    };
+    otherSessions().forEach(function (o) {
+      var live = byId(o.sequence.sequenceID) || list.filter(function (x) { return x.name === o.sequence.name; })[0];
+      if (live) other(live.sequenceID, live.name, o.steps && o.steps.builtAt ? "built " + when(o.steps.builtAt) : "saved " + when(o.savedAt));
+    });
+    list.forEach(function (x) {
+      if (x.copy) { var orig = list.filter(function (y) { return y.name === x.name.replace(COPY_RE, "") && !y.copy; })[0]; if (orig) other(orig.sequenceID, orig.name, "built"); }
+      else if (x.markerCount) other(x.sequenceID, x.name, markerText(x.markers));
+    });
+    e.others = e.others.slice(0, 6);
+    return e;
+  }
+
+  function hideEarlier() { var c = $("pickupCard"); if (c) c.classList.add("hidden"); }
+  function renderEarlier() {
+    var e = state.earlier, card = $("pickupCard");
+    if (!e || !e.show) { card.classList.add("hidden"); return; }
+    card.classList.remove("hidden");
+    var s = e.session;
+    $("pickupWhen").textContent = s ? "saved " + when(s.savedAt) + (s.machine ? " on " + s.machine : "") : "";
+    $("pickupOriginal").classList.toggle("hidden", !e.original);
+    if (e.original) {
+      $("pickupOriginalText").textContent = "This is a copy PodCutter built. The work (and Recut) lives on the original.";
+      $("btnOpenOriginal").textContent = "Open “" + e.original.name + "”";
+      $("btnOpenOriginal").onclick = function () { openAndScan(e.original.sequenceID); };
+    }
+    var box = $("pickupList");
+    box.innerHTML = "";
+    box.classList.toggle("hidden", !e.items.length);
+    e.items.forEach(function (it) {
+      box.appendChild(el("div", { class: "check " + (it.kind || "ok") }, [
+        el("span", { class: "check-mark" }),
+        el("div", { class: "check-text" }, [el("b", { text: it.label }), document.createTextNode(" "), el("span", { class: "muted", text: it.text })])
+      ]));
+    });
+    $("pickupNone").classList.toggle("hidden", !!e.items.length);
+    $("pickupActions").classList.toggle("hidden", !e.items.length);
+    $("btnPickup").textContent = state.result ? "Restore it" : "Pick up where you left off";
+    $("pickupNote").textContent = e.newerElsewhere
+      ? "This work was saved on " + s.machine + ". Nothing here overwrites it until you pick it up or start fresh."
+      : "";
+    var others = $("pickupOthers");
+    others.innerHTML = "";
+    if (e.others.length) {
+      others.appendChild(el("div", { class: "muted small", text: "Other sequences in this project with PodCutter work:" }));
+      e.others.forEach(function (o) {
+        others.appendChild(el("div", { class: "pickup-other" }, [
+          el("span", { text: o.name }), el("span", { class: "muted small", text: o.what }),
+          el("button", { class: "btn ghost small", text: "Open", onclick: function () { openAndScan(o.id); } })
+        ]));
+      });
+    }
+  }
+
+  /** Restore what the earlier session left, then analyze (from this computer's cache when it has one). */
+  var pickUp = guard(function () {
+    var e = state.earlier, s = e && e.session, seq = state.seq, done = [];
+    if (!seq || !e) return;
+    state.sessionHold = false;
+    if (s && s.config && (e.newerElsewhere || !load("seq." + seq.name, null)) && validConfig(s.config, seq)) {
+      state.config = s.config; saveConfig(); done.push("setup");
+    }
+    if (s && s.transcript && !state.tx.segments) {
+      saveTranscript(s.transcript.segments, s.transcript.source);
+      setSegments(s.transcript.segments, "Transcript from the earlier session (" + s.transcript.segments.length + " lines).");
+      done.push("transcript");
+    }
+    if (s && s.cleanup && state.tx.segments && s.cleanup.lines === state.tx.segments.length) {
+      state.tx.off = s.cleanup.off || {}; state.tx.nudges = s.cleanup.nudges || {};
+      state.tx.surgical = s.cleanup.surgical || {}; state.tx.keeps = s.cleanup.keeps || {};
+      renderSuggestions(); refreshVizCleanup();
+      done.push("cleanup choices");
+    }
+    if (!copyFor(seq) && e.copySeq) {
+      var all = copies();
+      all[seq.sequenceID] = s && s.copy && s.copy.id === e.copySeq.sequenceID ? s.copy : { id: e.copySeq.sequenceID, name: e.copySeq.name, history: [] };
+      store("copies", all);
+      done.push("Recut of “" + e.copySeq.name + "”");
+    }
+    if (s && s.multicam && !mcRuns()[seq.sequenceID]) { saveRecord(seq.sequenceID, s.multicam); done.push("multicam build"); }
+    if (s && s.steps) state.steps = Object.assign({}, s.steps, state.steps);
+    renderAll();
+    hideEarlier();
+    log("Picked up from the earlier session: " + (done.length ? done.join(", ") : "nothing needed restoring on this computer") + ".");
+    saveSession();
+    return analyzeRun();
+  });
+
+  function startFresh() {
+    state.sessionHold = false;
+    hideEarlier();
+    saveSession();
+    log("Starting fresh: the earlier session file for this sequence will be replaced as you work.");
+  }
+
+  var openAndScan = guard(function (id) {
+    if (!inPremiere) { status("Demo mode: opening another sequence only works in Premiere.", "", 0); return; }
+    return callHost("openSequenceById", [id]).then(function () { return scanRun(); });
+  });
+
 
   // ------------------------------------------------------- multicam nests
   // A nested (multicam) sequence on a video track: each of its angles becomes a virtual camera track, numbered
@@ -637,7 +902,7 @@
     box.querySelector(".btn.danger").focus();
   }
 
-  function saveConfig() { if (state.seq) store("seq." + state.seq.name, state.config); }
+  function saveConfig() { if (state.seq) { store("seq." + state.seq.name, state.config); saveSession(); } }
 
   // ------------------------------------------------------------ render
   function renderAll() {
@@ -1120,7 +1385,8 @@
   function curveKey(sp) { return sp.audioTrack + ":" + (sp.channel === null || sp.channel === undefined ? "mix" : sp.channel) + (sp.channelManual ? "m" : "a"); }
   function motionKey(cam) { return "v:" + cam.videoTrack; }
 
-  var analyze = guard(function () {
+  var analyze = guard(function () { return analyzeRun(); });
+  function analyzeRun() {
     if (!state.seq) throw new Error("Scan a sequence first.");
     var spk = state.config.speakers.filter(function (s) { return s.enabled !== false; });
     if (!spk.length) throw new Error("Add at least one speaker mic.");
@@ -1134,6 +1400,7 @@
       if (transcribeFirst() && !state.tx.segments) setSegments(window.PD_DEMO.transcript(), "Demo transcript loaded.");
       replan(); runCleanup(); replan(); renderCameras();
       if (blindCameras().length) status(blindMessage(blindCameras()), "err"); else { status("Demo analysis ready.", "ok", 1); $("stepSetup").open = false; }
+      analyzedDone();
       return;
     }
     if (!state.tools.ffmpeg) throw new Error("ffmpeg is not available. See Settings.");
@@ -1168,8 +1435,15 @@
       else if ($("statusText").className !== "err") status("Analysis ready \u2014 tweak the style and watch the preview update.", "ok", 1);
       // Setup is done: fold it away so the preview sits near the top.
       if (!blind.length) $("stepSetup").open = false;
+      analyzedDone();
     });
-  });
+  }
+  function analyzedDone() {
+    state.steps = state.steps || {};
+    state.steps.analyzedAt = new Date().toISOString();
+    saveSession();
+    if (!state.sessionHold) hideEarlier();
+  }
 
   /** "Transcribe when analyzing" (on by default): the cut needs the transcript to find the show's intro (solo cam, then the
    *  wide for the name tags) and the cleanup cuts the camera changes across. Saved transcripts are reused. */
@@ -1520,6 +1794,9 @@
     rec.history.push({ at: new Date().toISOString(), cuts: stats.cuts, payload: payload });
     if (rec.history.length > 5) rec.history = rec.history.slice(-5);
     all[orig.sequenceID] = rec; store("copies", all);
+    state.steps = state.steps || {};
+    state.steps.builtAt = new Date().toISOString(); state.steps.builtName = rec.name;
+    saveSession();
   }
 
   /** Razor the camera tracks of a sequence at the cut points and enable one camera per shot. */
@@ -1843,10 +2120,12 @@
     if (!p) return;
     try {
       var o = JSON.parse(fs.readFileSync(p, "utf8"));
+      state.tx.source = o.source;
       setSegments(o.segments, "Loaded saved transcript (" + o.segments.length + " lines, " + (o.source || "file") + ").");
     } catch (e) { $("txStatus").textContent = ""; }
   }
   function saveTranscript(segs, source) {
+    state.tx.source = source;
     var p = txCachePath();
     if (p) try { fs.writeFileSync(p, JSON.stringify({ source: source, savedAt: new Date().toISOString(), segments: segs })); } catch (e) { log(e.message); }
   }
@@ -1855,6 +2134,7 @@
     state.tx.segments = segs; state.tx.off = {}; state.tx.nudges = {}; state.tx.surgical = {}; state.tx.keeps = {}; state.tx.expand = {};
     $("txStatus").textContent = msg || "";
     runCleanup();
+    saveSession();
   }
 
   function speakerRunsByName() {
@@ -1982,6 +2262,7 @@
   function refreshVizCleanup() {
     if (viz.data) { viz.data.cleanup = acceptedCuts(); viz.render(); }
     if (state.result) debounce("plan", replan, 150); // camera must change across each accepted cut
+    saveSession(); // the ticks are part of the session
   }
 
   function renderSuggestions() {
@@ -2618,7 +2899,7 @@
     rec.history = rec.history || [];
     return rec;
   }
-  function saveRecord(id, rec) { var all = mcRuns(); all[id] = rec; store("mcRuns", all); }
+  function saveRecord(id, rec) { var all = mcRuns(); all[id] = rec; store("mcRuns", all); if (state.seq && state.seq.sequenceID === id) saveSession(); }
   /**
    * At Scan: forget a multicam build whose cuts aren't on the timeline any more (undone in Premiere, a fresh
    * assembly into the same sequence, or another sequence that happens to share its ID), so "Recut multicam"
@@ -2987,6 +3268,14 @@
   };
   $("btnTranscribe").onclick = transcribe;
   $("btnTxNow").onclick = transcribe;
+  $("btnPickup").onclick = pickUp;
+  $("btnFresh").onclick = startFresh;
+  $("btnPickupClose").onclick = hideEarlier;
+  $("btnEarlier").onclick = guard(function () {
+    if (!state.seq) throw new Error("Scan a sequence first.");
+    status("Looking through the project for earlier PodCutter work…", "", 0.1);
+    return findEarlierWork(true).then(function (e) { status(e && e.anything ? "Found earlier work: see the card at the top." : "No earlier PodCutter work for this sequence.", "ok", 0); });
+  });
   $("txFileAnalyze").onchange = function () { if (this.files[0]) loadTranscriptFile(this.files[0]); this.value = ""; };
   $("introLineEdit").onclick = function (e) { e.preventDefault(); document.querySelector('.tab[data-tab="cleanup"]').click(); $("introCard").scrollIntoView(); };
   $("txFile").onchange = function () { if (this.files[0]) loadTranscriptFile(this.files[0]); this.value = ""; };

@@ -118,5 +118,14 @@
     return { hopSec: hop, values: v, thumbs: { w: W, h: H, hopSec: 1, data: data, valid: valid } };
   }
 
-  window.PD_DEMO = { sequence: sequence, curves: curves, transcript: transcript, motion: motion };
+  /** What an earlier session left in the demo "project": a built copy, name-tag markers, another episode. */
+  function projectWork(seq) {
+    return { project: "Demo.prproj", path: null, activeID: seq.sequenceID, activeName: seq.name, sequences: [
+      { sequenceID: seq.sequenceID, name: seq.name, copy: false, markers: { "[PD name] ": 4, "[PD intro] ": 1 }, markerCount: 5 },
+      { sequenceID: "demo-copy", name: seq.name + " - PodCutter", copy: true, markers: {}, markerCount: 0 },
+      { sequenceID: "demo-41", name: "Demo Episode 41", copy: false, markers: { "[PD name] ": 3 }, markerCount: 3 }
+    ] };
+  }
+
+  window.PD_DEMO = { sequence: sequence, curves: curves, transcript: transcript, motion: motion, projectWork: projectWork };
 })();

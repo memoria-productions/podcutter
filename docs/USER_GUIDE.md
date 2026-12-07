@@ -51,6 +51,21 @@ Tips:
 
 The Multicam tab is four numbered steps, top to bottom: **1 Show setup**, **2 Analyze**, **3 Review the cut**, **4 Build**. Each step's number turns into a green tick when it's done, and steps that can't run yet are dimmed. Show setup folds away after a successful Analyze, with a summary such as *4 speakers · 2 cameras*; click it to open it again. A new sequence opens it again by itself.
 
+### Picking up earlier work
+
+When you come back to an episode, after a restart, the next day, or on a colleague's computer, **Scan sequence** looks through the project for what earlier PodCutter sessions did on that sequence. If it finds anything, an **Earlier work** card at the top lists it:
+- **Setup:** speakers, cameras and locked shots.
+- **Transcript.**
+- **Cleanup choices:** suggested cuts you unticked or nudged.
+- **Analysis:** whether this computer still has it cached, so the cut comes back in seconds, or will need to read it again (a few minutes).
+- **Built:** the "… - PodCutter" copy in the project, which Recut changes in place.
+- **Multicam build:** done, or stopped with cuts still to go (Resume carries on).
+- **Markers:** name tags, the welcome, cleanup marks.
+
+**Pick up where you left off** restores all of it and analyzes, landing you at step 3 with the preview back. **Start fresh** ignores it. The card also lists other sequences in the project with PodCutter work, each with **Open**. If you've opened a PodCutter copy rather than the episode itself, it offers to open the original. To look again at any time, click **Find earlier work in this project** in step 1.
+
+As you work, PodCutter keeps a small session file for each sequence in a **PodCutter** folder next to the .prproj. It holds the setup, transcript, cleanup choices and builds, and it goes wherever the project goes. When the newest session was saved on another computer, PodCutter doesn't overwrite it until you pick it up or choose Start fresh. If the project folder can't be written to, the Log says so. Picking up then only works on this computer, from what it remembers itself, and without the cleanup choices.
+
 1. **Scan sequence** reads the active sequence and makes a first guess at who's who. Audio tracks with **VOX** in their name (VOX1, VOX2…) are taken as the speaker mics first. Tracks named like SFX, music, mix, or room are skipped.
 2. **Show setup** (step 1) chooses how the speakers and cameras are set up:
    - **Auto-detect** uses every voice track it finds.

@@ -437,6 +437,15 @@
     });
   }
 
-  return { HOP: HOP, FPS: FPS, W: W, H: H, TW: TW, TH: TH, analyzeRange: analyzeRange, analyzeTrack: analyzeTrack,
+  /** Would analyzeTrack read every clip of this video track from the disk cache (no decoding)? */
+  function trackCached(track) {
+    var clips = (track.clips || []).filter(function (c) { return c.mediaPath && c.endSec > c.startSec; });
+    return clips.length > 0 && clips.every(function (clip) {
+      var speed = clip.speed > 0 ? clip.speed : 1, key = cacheKey(clip.mediaPath, clip.inPointSec || 0, (clip.endSec - clip.startSec) * speed);
+      return fs.existsSync(path.join(cacheDir(), key + ".f32")) && fs.existsSync(path.join(cacheDir(), key + ".thumbs"));
+    });
+  }
+
+  return { HOP: HOP, FPS: FPS, W: W, H: H, TW: TW, TH: TH, analyzeRange: analyzeRange, analyzeTrack: analyzeTrack, trackCached: trackCached,
            _internal: { frameMotion: frameMotion, downsample: downsample, fitSimilarity: fitSimilarity } };
 });

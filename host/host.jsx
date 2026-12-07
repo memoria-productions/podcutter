@@ -11,6 +11,7 @@
  *   PD.duplicateActive(expectedID)       clone + open the copy
  *   PD.razorTrack(json)                  QE-razor one video track at frame numbers
  *   PD.applyEnables(json)                enable exactly one camera track per shot
+ *   PD.projectWork()                     sequences, PodCutter copies and [PD] markers in the project
  */
 
 #target premierepro
@@ -634,6 +635,30 @@ var PD = (function () {
     return fail("That PodCutter copy no longer exists in this project.");
   }
 
+  /**
+   * What earlier PodCutter sessions left in the open project: every sequence (name, ID), whether it's a
+   * "… - PodCutter" copy, and how many of PodCutter's [PD …] markers it carries, by prefix. Also the project's
+   * file path, where PodCutter keeps its session files.
+   */
+  function projectWork() {
+    if (!app.project) return fail("No project is open.");
+    var act = app.project.activeSequence, out = [];
+    for (var i = 0; i < app.project.sequences.numSequences; i++) {
+      var s = app.project.sequences[i], marks = {}, n = 0;
+      try {
+        var mk = s.markers.getFirstMarker(), guard = 0;
+        while (mk && guard++ < 20000) {
+          var m = /^\[PD[^\]]*\] /.exec(mk.name || "");
+          if (m) { marks[m[0]] = (marks[m[0]] || 0) + 1; n++; }
+          mk = s.markers.getNextMarker(mk);
+        }
+      } catch (e) { /* a sequence whose markers can't be read just shows none */ }
+      out.push({ sequenceID: s.sequenceID, name: s.name, copy: / - PodCutter( \d+)?$/.test(s.name), markers: marks, markerCount: n });
+    }
+    return ok({ project: app.project.name, path: app.project.path || null,
+      activeID: act ? act.sequenceID : null, activeName: act ? act.name : null, sequences: out });
+  }
+
   /** Is there a sequence with this ID in the open project? (A remembered copy may have been deleted.) */
   function sequenceExists(id) {
     for (var i = 0; i < app.project.sequences.numSequences; i++) if (app.project.sequences[i].sequenceID === id) return ok({ exists: true });
@@ -643,5 +668,5 @@ var PD = (function () {
   return { ping: ping, getSequenceInfo: getSequenceInfo, getPlayhead: getPlayhead, setPlayhead: setPlayhead,
            addMarkers: addMarkers, clearMarkers: clearMarkers, duplicateActive: duplicateActive,
            razorTrack: razorTrack, applyEnables: applyEnables, showTracks: showTracks, multicamAtPlayhead: multicamAtPlayhead,
-           multicamCovering: multicamCovering, countClips: countClips, colorClips: colorClips, selectClips: selectClips, openSequenceById: openSequenceById, sequenceExists: sequenceExists, restoreMulticam: restoreMulticam, setInOut: setInOut };
+           multicamCovering: multicamCovering, countClips: countClips, colorClips: colorClips, selectClips: selectClips, openSequenceById: openSequenceById, sequenceExists: sequenceExists, projectWork: projectWork, restoreMulticam: restoreMulticam, setInOut: setInOut };
 })();

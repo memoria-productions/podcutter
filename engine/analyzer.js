@@ -317,8 +317,20 @@
     return Promise.all(workers).then(function () { return results; });
   }
 
+  /** Would analyzeTrack read every clip of this track from the disk cache (no ffmpeg)? opts as for analyzeTrack. */
+  function trackCached(track, opts) {
+    opts = opts || {};
+    var hop = opts.hopSec || DEFAULT_HOP, channel = opts.channel === undefined ? null : opts.channel;
+    var clips = (track.clips || []).filter(function (c) { return c.mediaPath && c.endSec > c.startSec; });
+    return clips.length > 0 && clips.every(function (clip) {
+      var speed = clip.speed && isFinite(clip.speed) && clip.speed > 0 ? clip.speed : 1;
+      var ch = clip.channel !== undefined ? clip.channel : channel;
+      return fs.existsSync(path.join(cacheDir(), cacheKey(clip.mediaPath, clip.inPointSec || 0, (clip.endSec - clip.startSec) * speed, ch, hop) + ".f32"));
+    });
+  }
+
   return {
-    RATE: RATE, DEFAULT_HOP: DEFAULT_HOP,
+    RATE: RATE, DEFAULT_HOP: DEFAULT_HOP, trackCached: trackCached,
     findFfmpeg: findFfmpeg, analyzeRange: analyzeRange, audioLayout: audioLayout, locateChannel: locateChannel, parseLayout: parseLayout, analyzeTrack: analyzeTrack,
     pool: pool, clearCache: clearCache, lensOf: lensOf, lensFromXml: lensFromXml,
     ffmpegPath: function () { return state.ffmpeg; }

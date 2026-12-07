@@ -43,6 +43,26 @@
       <div class="actions two"><button id="btnKbdSetupGo" class="btn small">Set up shortcuts</button></div>
     </div>
 
+    <!-- What earlier PodCutter sessions did on this sequence (and others in the project). Shown at Scan. -->
+    <div class="card pickup hidden" id="pickupCard">
+      <div class="card-head">
+        <h2>Earlier work <small id="pickupWhen"></small></h2>
+        <button id="btnPickupClose" class="icon" title="Hide">&times;</button>
+      </div>
+      <div id="pickupOriginal" class="pickup-original hidden">
+        <span id="pickupOriginalText"></span>
+        <button id="btnOpenOriginal" class="btn small">Open the original</button>
+      </div>
+      <div id="pickupList" class="checklist"></div>
+      <div id="pickupNone" class="muted small hidden">Nothing from earlier PodCutter sessions on this sequence.</div>
+      <div id="pickupActions" class="actions two">
+        <button id="btnPickup" class="btn primary" title="Restore the setup, transcript, cleanup choices and builds, then analyze (quick when this computer analyzed it before)">Pick up where you left off</button>
+        <button id="btnFresh" class="btn ghost" title="Ignore the earlier session. Its session file is replaced as you work; copies and markers in the project stay.">Start fresh</button>
+      </div>
+      <div id="pickupNote" class="muted small"></div>
+      <div id="pickupOthers" class="pickup-others"></div>
+    </div>
+
     <!-- Step 1: who's on mic, which cameras. Folds away once the show has been analyzed. -->
     <details class="step" id="stepSetup" open>
       <summary class="step-head"><span class="step-num">1</span><span class="step-title">Show setup</span><span class="step-sum" id="setupSum">scan a sequence to begin</span></summary>
@@ -53,6 +73,7 @@
           <button id="btnDeleteSetup" class="icon trash hidden" title="Delete this saved setup"></button>
         </div>
         <div id="setupNote" class="muted small"></div>
+        <button id="btnEarlier" class="btn ghost small earlier-btn" title="Look through the project for what earlier PodCutter sessions did: setup, transcript, cleanup choices, builds and markers">Find earlier work in this project</button>
         <div class="sub-head">
           <h3>Speakers <small>one mic per person</small></h3>
           <button id="btnAddSpeaker" class="btn ghost small">+ Speaker</button>

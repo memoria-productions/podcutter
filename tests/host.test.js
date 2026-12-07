@@ -382,3 +382,28 @@ test("restoring a multicam joins PodCutter's through-edits back into one clip, k
   assert.deepEqual(span(a1), [[0, 30, 4], [30, 40, 44], [40, 50, 0]]);
   assert.match(call("PD.restoreMulticam(" + q({ sequenceID: "other", track: 0, startSec: 0, endSec: 40 }) + ")").error, /Open the multicam sequence/);
 });
+
+test("projectWork lists sequences, PodCutter copies and [PD] markers by prefix", () => {
+  const fake = fakePremiere(20, 2);
+  fake.ctx.app.project.path = "M:/show/ep1/Ep 1.prproj";
+  vm.createContext(fake.ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "host", "host.jsx"), "utf8").replace("#target premierepro", ""), fake.ctx);
+  const call = (expr) => JSON.parse(vm.runInContext(expr, fake.ctx));
+  const add = (prefix, names) => call("PD.addMarkers(" + JSON.stringify(JSON.stringify({ prefix, markers: names.map((n, i) => ({ startSec: i + 1, name: n })) })) + ")");
+  add("[PD name] ", ["Martin", "Tanya"]);
+  add("[PD intro] ", ["Welcome"]);
+  fake.seq.markers.createMarker(9).name = "Editor's own note";
+  const dup = call("PD.duplicateActive('seq-1')");
+  assert.ok(dup.ok);
+  const r = call("PD.projectWork()");
+  assert.ok(r.ok);
+  assert.equal(r.path, "M:/show/ep1/Ep 1.prproj");
+  const orig = r.sequences.find((s) => s.sequenceID === "seq-1");
+  assert.deepEqual(orig.markers, { "[PD name] ": 2, "[PD intro] ": 1 });
+  assert.equal(orig.markerCount, 3, "only PodCutter's markers count");
+  assert.equal(orig.copy, false);
+  const copy = r.sequences.find((s) => s.sequenceID === dup.sequenceID);
+  assert.equal(copy.name, "Ep 1 - PodCutter");
+  assert.equal(copy.copy, true);
+  assert.equal(r.activeID, dup.sequenceID, "the copy was opened");
+});

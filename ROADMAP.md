@@ -100,6 +100,18 @@
 - **Dolly stays on the last person until it moves** (when there is no Who's in the shot reading), and a follow-cam shot that runs across a change of speaker is checked against whoever has the floor at each moment.
 - **Picture names checked by voice:** a long steady dolly stretch named after someone silent while another person talks is treated as on the talker. A follow-cam shot spanning several speakers is split per speaker, so monologue cutaways measure one person's turn. A brief aside over someone who carries on isn't crosstalk.
 
+## v0.26 (added)
+
+- **Pick up earlier work.** Scan looks through the project for what earlier PodCutter sessions did on the sequence:
+  - setup, transcript and cleanup choices;
+  - whether the analysis is still cached on this computer;
+  - the "… - PodCutter" copy (Recut is ready even on a computer that didn't build it);
+  - a multicam build;
+  - PodCutter's markers.
+
+  The **Earlier work** card offers **Pick up where you left off**, which restores it all and analyzes, or **Start fresh**. It also lists other sequences in the project with PodCutter work (**Open**), and points from a copy to its original. **Find earlier work in this project** in step 1 looks again on demand.
+- **Session file next to the project:** setup, transcript, cleanup ticks (which weren't saved anywhere before) and builds, written as you work into a PodCutter folder beside the .prproj, so a colleague's computer can pick up the work. A newer session saved on another computer isn't overwritten until it's picked up.
+
 ## v0.25 (added)
 
 - **The show always opens on the host's solo cam,** then the wide from the moment they start introducing the others, held for the name tags (15 s by default). Before, a dolly still settling, or read as on someone else, gave up the solo and left the welcome to the normal cut. Now it's the solo regardless, and the Log flags it so you can check that shot.
