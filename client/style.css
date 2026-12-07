@@ -198,3 +198,55 @@ canvas.thumb { width: 72px; height: 40px; border-radius: 3px; image-rendering: a
 .kbd-row .mono { color: var(--muted); text-align: right; }
 #kbdSetupCard details { margin-top: 8px; }
 #kbdSetupCard ol { padding-left: 18px; margin: 6px 0; }
+
+/* Multicam steps: setup, analyze, review, build */
+.step { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
+.step-head { display: flex; align-items: center; gap: 8px; padding: 9px 10px; list-style: none; }
+summary.step-head { cursor: pointer; }
+summary.step-head::-webkit-details-marker { display: none; }
+summary.step-head::after { content: "\25BE"; color: var(--muted); margin-left: 2px; }
+details.step:not([open]) > summary.step-head::after { content: "\25B8"; }
+.step-num { width: 20px; height: 20px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; background: var(--card2); border: 1px solid var(--line); color: var(--muted); }
+.step.current .step-num { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+.step.done .step-num { background: transparent; border-color: var(--ok); color: var(--ok); font-size: 0; }
+.step.done .step-num::before { content: "\2713"; font-size: 12px; }
+.step-title { font-weight: 600; font-size: 13px; white-space: nowrap; }
+.step-sum { flex: 1; min-width: 0; color: var(--muted); font-size: 11px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-body { padding: 0 10px 10px; }
+.step.locked .step-body { opacity: .55; }
+.sub-head { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 6px; }
+h3 { font-size: 12px; margin: 0; font-weight: 600; }
+h3 small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.btn.wide { width: 100%; padding: 8px 10px; font-size: 13px; font-weight: 600; }
+
+.checklist { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 10px; }
+.check { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: start; background: var(--card2); padding: 7px 8px; }
+.check-mark { width: 14px; height: 14px; margin-top: 1px; border-radius: 50%; border: 1.5px solid #666; }
+.check.ok .check-mark { border-color: var(--ok); background: var(--ok); position: relative; }
+.check.ok .check-mark::before { content: "\2713"; position: absolute; inset: 0; color: #1d1d1d; font-size: 10px; font-weight: 800; text-align: center; line-height: 12px; }
+.check.todo .check-mark { border-color: var(--accent); }
+.check.off .check-mark { border-style: dashed; }
+.check.warn .check-mark { border-color: var(--warn); }
+.check-text { line-height: 1.45; }
+.check-opt { display: flex; align-items: center; gap: 4px; margin-top: 3px; color: var(--muted); font-size: 11px; cursor: pointer; }
+.check-opt input { margin: 0; }
+.check-actions { display: flex; gap: 4px; }
+
+.intro-line { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; background: #1f2a3d; border: 1px solid #2f4a75; border-radius: 6px; padding: 6px 8px; margin-bottom: 8px; }
+.intro-line.warn { background: #3a3220; border-color: var(--warn); }
+.intro-line a { color: var(--accent); white-space: nowrap; text-decoration: none; }
+.viz-tools { display: flex; justify-content: flex-end; gap: 4px; margin-bottom: 4px; }
+.style-box { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
+.style-box > summary { cursor: pointer; list-style: none; padding: 2px 0 6px; }
+.style-box > summary::-webkit-details-marker { display: none; }
+.style-box > summary::before { content: "\25B8  "; color: var(--muted); } .style-box[open] > summary::before { content: "\25BE  "; }
+.style-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; margin-bottom: 4px; }
+.more { margin-top: 6px; }
+.more .actions { margin-top: 6px; }
+
+/* Folded cards (Cleanup detection settings, keystroke trial) */
+details.card.fold > summary { cursor: pointer; list-style: none; }
+details.card.fold > summary::-webkit-details-marker { display: none; }
+details.card.fold > summary::before { content: "\25B8  "; color: var(--muted); } details.card.fold[open] > summary::before { content: "\25BE  "; }
+details.card.fold[open] > summary { margin-bottom: 8px; }

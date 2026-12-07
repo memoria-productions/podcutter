@@ -73,3 +73,37 @@ test("intro wide holds at least 15 s for the name cards (adjustable)", () => {
   // A long round of introductions keeps the wide past the hold.
   assert.deepEqual(wideRun(D.plan(input, { speakers, cameras, intro: { startSec: 2, wideSec: 8, endSec: 30 } })), [8, 30]);
 });
+
+test("intro on the show's setup: the welcome is always on the dolly, even moving or misread, then the wide holds", () => {
+  // The user's show: V1 static wide, V2 operated dolly that follows the speaker. No fixed close-ups.
+  const speakers = [{ id: "A", name: "Jessica" }, { id: "B", name: "Paul" }];
+  const cameras = [{ id: "W", videoTrack: 0, shows: ["A", "B"] }, { id: "F", videoTrack: 1, shows: [], follows: true, moving: true }];
+  const HOP = 1 / 6;
+  const motion = (dur, moves) => {
+    const v = new Float32Array(Math.ceil(dur / HOP)).fill(0);
+    moves.forEach(([a, b, x]) => { for (let i = Math.round(a / HOP); i < Math.round(b / HOP); i++) v[i] = x; });
+    return { hopSec: HOP, values: v };
+  };
+  const mk = (moves, framing) => Object.assign(makeCurves([["A", 2, 30], ["B", 30.5, 60]], { durationSec: 62 }),
+    { cameraMotion: { F: motion(62, moves) } }, framing ? { framing } : {});
+  const intro = { startSec: 2, wideSec: 9, endSec: 12, hostId: "A" };
+  const at = (r, t) => r.shots.find((s) => s.startSec <= t && s.endSec > t);
+  const wide = (r) => r.shots.find((s) => s.reason === "intro-wide");
+
+  // Steady and on the host: the solo, no flag.
+  const calm = D.plan(mk([]), { speakers, cameras, intro });
+  assert.equal(at(calm, 4).cameraId, "F"); assert.equal(at(calm, 4).reason, "intro");
+  assert.equal(calm.intro.forced, false);
+  assert.deepEqual([wide(calm).startSec, wide(calm).endSec], [9, 24], "wide from the cast introductions, held 15 s");
+
+  // The operator is still finding the host as the welcome starts: the solo anyway, flagged.
+  const moving = D.plan(mk([[1.5, 4, 15]]), { speakers, cameras, intro });
+  assert.equal(at(moving, 3).cameraId, "F", "solo cam even while it settles");
+  assert.equal(moving.intro.forced, true);
+  assert.equal(at(moving, 10).cameraId, "W");
+
+  // Framing misread as the guest: still the solo for the welcome.
+  const misread = D.plan(mk([], { F: [{ startSec: 0, endSec: 62, speakerId: "B" }] }), { speakers, cameras, intro });
+  assert.equal(at(misread, 4).cameraId, "F");
+  assert.equal(at(misread, 10).cameraId, "W");
+});

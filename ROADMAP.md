@@ -100,6 +100,18 @@
 - **Dolly stays on the last person until it moves** (when there is no Who's in the shot reading), and a follow-cam shot that runs across a change of speaker is checked against whoever has the floor at each moment.
 - **Picture names checked by voice:** a long steady dolly stretch named after someone silent while another person talks is treated as on the talker. A follow-cam shot spanning several speakers is split per speaker, so monologue cutaways measure one person's turn. A brief aside over someone who carries on isn't crosstalk.
 
+## v0.25 (added)
+
+- **The show always opens on the host's solo cam,** then the wide from the moment they start introducing the others, held for the name tags (15 s by default). Before, a dolly still settling, or read as on someone else, gave up the solo and left the welcome to the normal cut. Now it's the solo regardless, and the Log flags it so you can check that shot.
+- **Transcription is part of Analyze:** when there's no transcript yet, Analyze transcribes the sequence before cutting (on by default), so the intro is found without a trip to the Cleanup tab. The transcript is saved and the Cleanup tab uses it too.
+- **The Multicam tab is four numbered steps:**
+  1. Show setup, which folds away once analyzed.
+  2. Analyze, with a checklist: transcript (Transcribe now / Load / Redo), mic waveforms, camera moves.
+  3. Review the cut: the preview, an intro line saying how the show opens, then the cutting style.
+  4. Build, with the rarely used tools under More.
+
+  Each step ticks green when done; steps that can't run yet are dimmed. The Cleanup tab leads with the transcript and folds its detection settings away. Settings groups the show name, vocabulary and transcriber together and folds the keystroke trial away.
+
 ## v0.24 (added)
 
 - **Premiere keyboard shortcuts checked on every machine** (Settings → Premiere keyboard shortcuts), after a colleague's computer couldn't build: PodCutter presses Cut to Camera for Build as multicam and Edit > Label for the shot colours, and those keys differ from machine to machine.

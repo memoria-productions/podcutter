@@ -43,132 +43,149 @@
       <div class="actions two"><button id="btnKbdSetupGo" class="btn small">Set up shortcuts</button></div>
     </div>
 
-    <div class="card">
-      <div class="card-head">
-        <h2>Show setup <small>who's on mic, which cameras</small></h2>
-      </div>
-      <div class="setup-row">
-        <select id="setupSelect"></select>
-        <button id="btnSaveSetup" class="btn ghost small" title="Save speakers, cameras and style as a reusable setup">Save as&hellip;</button>
-        <button id="btnDeleteSetup" class="icon trash hidden" title="Delete this saved setup"></button>
-      </div>
-      <div id="setupNote" class="muted small"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <h2>Speakers <small>one mic per person</small></h2>
-        <button id="btnAddSpeaker" class="btn ghost small">+ Speaker</button>
-      </div>
-      <div id="speakerList" class="rows"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <h2>Cameras <small>tick who each angle shows</small></h2>
-        <button id="btnAddCamera" class="btn ghost small">+ Camera</button>
-      </div>
-      <div id="cameraList" class="rows"></div>
-      <div id="v1Warn" class="v1-warn warn small hidden"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <h2>Cutting style</h2>
-        <div class="inline">
-          <select id="presetSelect" title="Mode: a starting point for every setting below"></select>
-          <button id="btnSavePreset" class="btn ghost small" title="Save these settings as a preset">Save</button>
+    <!-- Step 1: who's on mic, which cameras. Folds away once the show has been analyzed. -->
+    <details class="step" id="stepSetup" open>
+      <summary class="step-head"><span class="step-num">1</span><span class="step-title">Show setup</span><span class="step-sum" id="setupSum">scan a sequence to begin</span></summary>
+      <div class="step-body">
+        <div class="setup-row">
+          <select id="setupSelect"></select>
+          <button id="btnSaveSetup" class="btn ghost small" title="Save speakers, cameras and style as a reusable setup">Save as&hellip;</button>
+          <button id="btnDeleteSetup" class="icon trash hidden" title="Delete this saved setup"></button>
         </div>
+        <div id="setupNote" class="muted small"></div>
+        <div class="sub-head">
+          <h3>Speakers <small>one mic per person</small></h3>
+          <button id="btnAddSpeaker" class="btn ghost small">+ Speaker</button>
+        </div>
+        <div id="speakerList" class="rows"></div>
+        <div class="sub-head">
+          <h3>Cameras <small>tick who each angle shows</small></h3>
+          <button id="btnAddCamera" class="btn ghost small">+ Camera</button>
+        </div>
+        <div id="cameraList" class="rows"></div>
+        <div id="v1Warn" class="v1-warn warn small hidden"></div>
       </div>
-      <div id="modeNote" class="mode-note muted small"></div>
-      <div id="basicControls"></div>
-      <div id="featureControls" class="feature"></div>
-      <details id="advancedStyle" class="advanced">
-        <summary>Advanced <small class="muted" id="advancedCount"></small></summary>
-        <div id="styleControls"></div>
-        <details class="group" id="timelineGroup">
-          <summary>Timeline</summary>
-          <label class="chip" style="margin:4px 0" title="Premiere shows the top-most enabled clip. The bottom camera (the static wide) stays whole and enabled underneath; only the cameras above it are cut and switched. Content cuts already in the footage stay as they are. Much faster to build. Leave this on."><input type="checkbox" id="layered" checked /> Leave the bottom camera whole (only cut the cameras above it)</label>
-          <div id="layeredNote" class="warn small hidden">Off: every camera track, including the wide, is razored at every shot change.</div>
-        </details>
-      </details>
-    </div>
+    </details>
 
-    <div class="range-row">
-      <label for="rangeSelect">Analyze</label>
-      <select id="rangeSelect"></select>
-    </div>
-    <div class="actions">
-      <button id="btnAnalyze" class="btn primary">Analyze waveforms</button>
-    </div>
+    <!-- Step 2: transcript, mic waveforms and camera moves, in one click. -->
+    <section class="step" id="stepAnalyze">
+      <div class="step-head"><span class="step-num">2</span><span class="step-title">Analyze</span><span class="step-sum" id="analyzeSum"></span></div>
+      <div class="step-body">
+        <div class="range-row">
+          <label for="rangeSelect">Cut</label>
+          <select id="rangeSelect"></select>
+        </div>
+        <div class="checklist">
+          <div class="check" id="chkTranscript">
+            <span class="check-mark"></span>
+            <div class="check-text"><b>Transcript</b> <span class="muted" id="chkTranscriptText"></span>
+              <label class="check-opt" title="Without a transcript the cut can't find the show's intro (the host's solo cam through the welcome, then the wide for the name tags) or the cleanup cuts. Runs once per sequence; the transcript is saved and reused, and the Cleanup tab uses it too."><input type="checkbox" id="transcribeFirst" checked /> Transcribe when analyzing</label>
+            </div>
+            <div class="check-actions">
+              <button id="btnTxNow" class="btn ghost small" title="Transcribe the timeline now, offline">Transcribe</button>
+              <label class="btn ghost small" title="Use a transcript exported from Premiere (TXT), or an SRT / VTT file">Load<input type="file" id="txFileAnalyze" accept=".srt,.vtt,.txt,.json" hidden /></label>
+            </div>
+          </div>
+          <div class="check" id="chkWaves">
+            <span class="check-mark"></span>
+            <div class="check-text"><b>Mic waveforms</b> <span class="muted" id="chkWavesText"></span></div>
+          </div>
+          <div class="check" id="chkMotion">
+            <span class="check-mark"></span>
+            <div class="check-text"><b>Camera moves</b> <span class="muted" id="chkMotionText"></span></div>
+          </div>
+        </div>
+        <button id="btnAnalyze" class="btn primary wide">Analyze</button>
+      </div>
+    </section>
 
-    <div class="card" id="vizCard">
-      <div class="card-head">
-        <h2>Preview <small id="vizHint">analyze to see the cut</small></h2>
-        <div class="inline">
+    <!-- Step 3: the cut. Style changes re-plan instantly. -->
+    <section class="step" id="stepReview">
+      <div class="step-head"><span class="step-num">3</span><span class="step-title">Review the cut</span><span class="step-sum" id="vizHint">analyze to see the cut</span></div>
+      <div class="step-body">
+        <div class="intro-line hidden" id="introLine">
+          <span id="introLineText"></span>
+          <a href="#" id="introLineEdit">Name tags &rsaquo;</a>
+        </div>
+        <div class="viz-tools">
           <button id="zoomOut" class="btn ghost small" title="Zoom out">&minus;</button>
           <button id="zoomFit" class="btn ghost small" title="Fit">Fit</button>
           <button id="zoomIn" class="btn ghost small" title="Zoom in">+</button>
         </div>
-      </div>
-      <canvas id="viz" height="220"></canvas>
-      <input type="range" id="vizScroll" min="0" max="1000" value="0" />
-      <div id="lockBar" class="lockbar hidden">
-        <span id="lockLabel">Selection</span>
-        <span id="lockButtons"></span>
-        <button id="lockClear" class="btn ghost small">Cancel</button>
-      </div>
-      <div id="lockList" class="locklist"></div>
-      <div id="stats" class="stats"></div>
-      <details id="confBox" class="group confidence hidden">
-        <summary>Mic confidence <small id="confSummary" class="muted"></small></summary>
-        <p class="muted small">How well each mic picks up its own speaker. Low scores usually mean poor mic discipline (too far from the mic, turned away) or a lot of bleed, so cuts to that person can be late, missing or wrong.</p>
-        <div id="confList"></div>
-      </details>
-    </div>
+        <canvas id="viz" height="220"></canvas>
+        <input type="range" id="vizScroll" min="0" max="1000" value="0" />
+        <div id="lockBar" class="lockbar hidden">
+          <span id="lockLabel">Selection</span>
+          <span id="lockButtons"></span>
+          <button id="lockClear" class="btn ghost small">Cancel</button>
+        </div>
+        <div id="lockList" class="locklist"></div>
+        <div id="stats" class="stats"></div>
+        <details id="confBox" class="group confidence hidden">
+          <summary>Mic confidence <small id="confSummary" class="muted"></small></summary>
+          <p class="muted small">How well each mic picks up its own speaker. Low scores usually mean poor mic discipline (too far from the mic, turned away) or a lot of bleed, so cuts to that person can be late, missing or wrong.</p>
+          <div id="confList"></div>
+        </details>
 
-    <div class="actions two">
-      <button id="btnMarkers" class="btn" disabled>Preview as markers</button>
-      <button id="btnApply" class="btn primary" disabled>Build cut on a copy</button>
-    </div>
-    <div id="recutRow" class="actions two hidden">
-      <button id="btnRecut" class="btn" disabled title="Apply the current preview to the copy you already built, keeping it in place (and in your master timeline)">Recut last copy</button>
-      <button id="btnUndoRecut" class="btn ghost" disabled title="Put the previous cut back on that copy">Undo recut</button>
-    </div>
-    <div id="recutNote" class="muted small"></div>
-    <div class="actions two">
-      <button id="btnBuildMc" class="btn" disabled title="Experimental. Applies this cut to a multicam clip in the active sequence by pressing your Cut to Camera shortcuts. In a duplicate of this sequence, Nest the camera clips and enable Multi-Camera on the nest first.">Build as multicam (experimental)</button>
-      <button id="btnResumeMc" class="btn ghost hidden" title="Carry on from where the last multicam build of this sequence stopped">Resume</button>
-    </div>
-    <div class="actions two">
-      <button id="btnUndoMc" class="btn ghost small hidden" title="Take PodCutter's builds back out of the multicam: the edit points they left are joined back into whole clips (real cuts, like removed content, stay) and the wide is put on.">Restore multicam</button>
-    </div>
-    <label class="chip" style="margin:2px 0 4px" title="Build only the stretch between the In and Out marks on the multicam sequence (e.g. a test section, or redoing part of an episode). Edit points are added at In and Out so everything outside stays as it is."><input type="checkbox" id="mcInOut" /> Only between the In and Out marks</label>
-    <div class="row" style="margin:2px 0 4px; gap:6px; align-items:center">
-      <label class="chip" title="After a build (multicam or stacked), give each camera's shots the label colour picked on its row under Cameras (by default the wide has none and the others Rose). A multicam build presses your Edit > Label shortcut for each colour (give them one in Edit > Keyboard Shortcuts)."><input type="checkbox" id="rose2" checked /> Label shots by camera</label>
-    </div>
-    <div id="labelKeyNote" class="muted small"></div>
-    <div id="mcNote" class="muted small"></div>
-    <div class="actions two">
-      <button id="btnClearMarkers" class="btn ghost small">Clear PodCutter markers</button>
-      <button id="btnExportPlan" class="btn ghost small" disabled>Export analysis for Claude</button>
-    </div>
-    <div class="actions two">
-      <button id="btnMarkMoves" class="btn ghost small" disabled title="Markers over every stretch where a camera with Check for movement is moving (red = big move, orange = slow drift): exactly what the cut keeps off air">Mark camera moves</button>
-    </div>
+        <details class="style-box" id="styleBox" open>
+          <summary><b>Cutting style</b> <span class="muted" id="styleSum"></span></summary>
+          <div class="style-head">
+            <select id="presetSelect" title="Mode: a starting point for every setting below"></select>
+            <button id="btnSavePreset" class="btn ghost small" title="Save these settings as a preset">Save</button>
+          </div>
+          <div id="modeNote" class="mode-note muted small"></div>
+          <div id="basicControls"></div>
+          <div id="featureControls" class="feature"></div>
+          <details id="advancedStyle" class="advanced">
+            <summary>Advanced <small class="muted" id="advancedCount"></small></summary>
+            <div id="styleControls"></div>
+            <details class="group" id="timelineGroup">
+              <summary>Timeline</summary>
+              <label class="chip" style="margin:4px 0" title="Premiere shows the top-most enabled clip. The bottom camera (the static wide) stays whole and enabled underneath; only the cameras above it are cut and switched. Content cuts already in the footage stay as they are. Much faster to build. Leave this on."><input type="checkbox" id="layered" checked /> Leave the bottom camera whole (only cut the cameras above it)</label>
+              <div id="layeredNote" class="warn small hidden">Off: every camera track, including the wide, is razored at every shot change.</div>
+            </details>
+          </details>
+        </details>
+      </div>
+    </section>
+
+    <!-- Step 4: put it in Premiere. -->
+    <section class="step" id="stepBuild">
+      <div class="step-head"><span class="step-num">4</span><span class="step-title">Build</span><span class="step-sum" id="buildSum"></span></div>
+      <div class="step-body">
+        <div class="actions two">
+          <button id="btnMarkers" class="btn" disabled>Preview as markers</button>
+          <button id="btnApply" class="btn primary" disabled>Build cut on a copy</button>
+          <button id="btnBuildMc" class="btn" disabled title="Experimental. Applies this cut to a multicam clip in the active sequence by pressing your Cut to Camera shortcuts. In a duplicate of this sequence, Nest the camera clips and enable Multi-Camera on the nest first.">Build as multicam (experimental)</button>
+          <button id="btnResumeMc" class="btn ghost hidden" title="Carry on from where the last multicam build of this sequence stopped">Resume</button>
+        </div>
+        <div id="recutRow" class="actions two hidden">
+          <button id="btnRecut" class="btn" disabled title="Apply the current preview to the copy you already built, keeping it in place (and in your master timeline)">Recut last copy</button>
+          <button id="btnUndoRecut" class="btn ghost" disabled title="Put the previous cut back on that copy">Undo recut</button>
+        </div>
+        <div id="recutNote" class="muted small"></div>
+        <label class="chip" style="margin:2px 0 4px" title="After a build (multicam or stacked), give each camera's shots the label colour picked on its row under Cameras (by default the wide has none and the others Rose). A multicam build presses your Edit > Label shortcut for each colour (give them one in Edit > Keyboard Shortcuts)."><input type="checkbox" id="rose2" checked /> Label shots by camera</label>
+        <div id="labelKeyNote" class="muted small"></div>
+        <div id="mcNote" class="muted small"></div>
+        <details class="group more">
+          <summary>More</summary>
+          <label class="chip" style="margin:4px 0" title="Build only the stretch between the In and Out marks on the multicam sequence (e.g. a test section, or redoing part of an episode). Edit points are added at In and Out so everything outside stays as it is."><input type="checkbox" id="mcInOut" /> Multicam build: only between the In and Out marks</label>
+          <div class="actions two">
+            <button id="btnUndoMc" class="btn ghost small hidden" title="Take PodCutter's builds back out of the multicam: the edit points they left are joined back into whole clips (real cuts, like removed content, stay) and the wide is put on.">Restore multicam</button>
+            <button id="btnMarkMoves" class="btn ghost small" disabled title="Markers over every stretch where a camera with Check for movement is moving (red = big move, orange = slow drift): exactly what the cut keeps off air">Mark camera moves</button>
+            <button id="btnClearMarkers" class="btn ghost small">Clear PodCutter markers</button>
+            <button id="btnExportPlan" class="btn ghost small" disabled>Export analysis for Claude</button>
+          </div>
+        </details>
+      </div>
+    </section>
   </section>
 
   <!-- ======================================================= CLEANUP -->
   <section class="page" id="page-cleanup">
-    <div class="card hidden" id="shortCard">
-      <div class="card-head"><h2>Short sections between content cuts <small id="shortCount"></small></h2></div>
-      <p id="shortNote" class="muted small"></p>
-      <div id="shortList" class="suglist"></div>
-    </div>
-
     <div class="card">
-      <h2>Transcript</h2>
-      <p class="muted">Finds what should never air (production breakdowns, producer or internal talk, someone asking to cut) and smaller trims (restarts, dead handoffs, stumbles), with where each cut should start and end.</p>
+      <h2>Transcript <small>shared with the Multicam tab</small></h2>
+      <p class="muted small">Finds what should never air (production breakdowns, producer or internal talk, someone asking to cut) and smaller trims (restarts, dead handoffs, stumbles), with where each cut should start and end.</p>
       <div class="actions two">
         <button id="btnTranscribe" class="btn primary">Transcribe timeline</button>
         <label class="btn">Load SRT / VTT / TXT<input type="file" id="txFile" accept=".srt,.vtt,.txt,.json" hidden /></label>
@@ -186,11 +203,6 @@
         <button id="btnIntroMarkers" class="btn primary" disabled title="A marker at each name, named for the lower third, to drop your name tags on">Add lower-third markers</button>
         <button id="btnIntroClear" class="btn ghost small">Clear name markers</button>
       </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head"><h2>Detection</h2></div>
-      <div id="cleanupControls"></div>
     </div>
 
     <div class="card">
@@ -215,20 +227,34 @@
     <div class="actions two">
       <button id="btnSugCsv" class="btn ghost small" disabled>Export cut list (CSV)</button>
     </div>
+
+    <div class="card hidden" id="shortCard">
+      <div class="card-head"><h2>Short sections between content cuts <small id="shortCount"></small></h2></div>
+      <p id="shortNote" class="muted small"></p>
+      <div id="shortList" class="suglist"></div>
+    </div>
+
+    <details class="card fold">
+      <summary><b>Detection settings</b> <span class="muted small">what counts as a cut</span></summary>
+      <div id="cleanupControls"></div>
+    </details>
   </section>
 
   <!-- ====================================================== SETTINGS -->
   <section class="page" id="page-settings">
     <div class="card">
-      <h2>Engine</h2>
-      <div class="kv"><span>ffmpeg</span><span id="ffmpegPath" class="mono">checking&hellip;</span></div>
-      <label class="field">Custom ffmpeg path <input id="ffmpegCustom" placeholder="Leave blank to use the bundled copy" /></label>
+      <h2>Show and transcription</h2>
+      <label class="field">Show name <input id="showName" placeholder="e.g. Classical et cetera" /></label>
+      <p class="muted small">&ldquo;Welcome to &lt;show name&gt;&rdquo; marks the start of the show: the intro cut starts there, and Cleanup flags the chat before it.</p>
+      <label class="field">Vocabulary hint for transcription <input id="txPrompt" placeholder="Names, jargon: Memoria Press, Latin, Highlands" /></label>
       <div class="kv"><span>Transcriber</span><span id="whisperPath" class="mono">checking&hellip;</span></div>
       <div class="kv"><span>Model</span><span id="modelPath" class="mono"></span></div>
       <label class="field">Custom model (.bin) <input id="modelCustom" placeholder="Optional: e.g. ggml-small.en.bin for more accuracy" /></label>
-      <label class="field">Show name <input id="showName" placeholder="e.g. Classical et cetera" /></label>
-      <p class="muted small">Cleanup treats &ldquo;welcome to &lt;show name&gt;&rdquo; as the start of the show and flags the chat before it.</p>
-      <label class="field">Vocabulary hint for transcription <input id="txPrompt" placeholder="Names, jargon: Memoria Press, Latin, Highlands" /></label>
+    </div>
+    <div class="card">
+      <h2>Tools</h2>
+      <div class="kv"><span>ffmpeg</span><span id="ffmpegPath" class="mono">checking&hellip;</span></div>
+      <label class="field">Custom ffmpeg path <input id="ffmpegCustom" placeholder="Leave blank to use the bundled copy" /></label>
       <div class="actions two">
         <button id="btnRecheck" class="btn">Re-check tools</button>
         <button id="btnClearCache" class="btn ghost">Clear waveform cache</button>
@@ -272,8 +298,8 @@
       </details>
     </div>
 
-    <div class="card">
-      <h2>Multicam by keystrokes <small>experimental trial</small></h2>
+    <details class="card fold">
+      <summary><b>Multicam by keystrokes</b> <span class="muted small">experimental trial</span></summary>
       <p class="muted small">Premiere has no script command to switch a multicam angle, so PodCutter presses your <b>Cut to Camera</b> shortcuts for you. To try it: open a sequence with a multicam clip on it (ideally a duplicate), park the playhead where the trial should start, click <b>Run trial</b>, then <b>click once in the Timeline during the countdown</b> (a yellow bar at the top counts down). Don't touch the mouse or keyboard until it finishes; switching to another window stops it.</p>
       <div id="kbdKeys" class="small"></div>
       <div class="kbd-opts">
@@ -286,7 +312,7 @@
         <button id="btnKbdStop" class="btn ghost small">Stop</button>
       </div>
       <div id="kbdStatus" class="muted small"></div>
-    </div>
+    </details>
 
     <div class="card">
       <h2>Files</h2>

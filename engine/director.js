@@ -1344,8 +1344,8 @@
    * The show's opening, from the transcript: the host's solo cam through the welcome, then the wide while they
    * introduce everyone (where the lower-third name tags go). intro: { startSec, wideSec, endSec, hostId?, holdSec? }.
    * The wide holds at least holdSec (default 15 s) so the name cards have time on screen. The host is hostId, or
-   * whoever talks most during the welcome. A solo shot the camera can't give (a follow cam mid-move or on someone
-   * else) is left to the normal cut; manual locks still win.
+   * whoever talks most during the welcome. The welcome always goes to the host's solo cam, even when the motion or
+   * framing readings would normally rule it out (result.intro.forced says so); manual locks still win.
    */
   function applyIntro(shots, intro, speakers, style, ctx) {
     if (!intro || !(intro.endSec > intro.startSec)) return shots;
@@ -1365,8 +1365,17 @@
       });
     }
     if (w > a && si >= 0) {
-      var cams = ci.closeups(si).filter(function (id) { return canShow(id, a, w) && framingOk(ctx, id, a, w, [si]); });
-      if (cams.length) shots = insertShot(shots, { start: a, end: w, cameraId: cams[0], reason: "intro", speakers: [si], onset: true, locked: true });
+      // Always the solo cam: one the checks pass if there is one, else one framed on the host even if it's moving,
+      // else the host's first solo cam regardless (the show opens on the host's close-up, whatever the readings say).
+      var all = ci.closeups(si);
+      var cams = all.filter(function (id) { return canShow(id, a, w) && framingOk(ctx, id, a, w, [si]); });
+      var forced = !cams.length;
+      if (forced) cams = all.filter(function (id) { return framingOk(ctx, id, a, w, [si]); });
+      if (!cams.length) cams = all;
+      if (cams.length) {
+        shots = insertShot(shots, { start: a, end: w, cameraId: cams[0], reason: "intro", speakers: [si], onset: true, locked: true });
+        ctx.introInfo = { cameraId: cams[0], hostIndex: si, forced: forced };
+      }
     }
     if (ci.hasWide && b > w) shots = insertShot(shots, { start: w, end: b, cameraId: ci.widest, reason: "intro-wide", speakers: [], onset: false, locked: true });
     return shots;
@@ -1466,6 +1475,7 @@
       stats: computeStats(outShots, runs, speakers, cameras, input.durationSec, hop),
       confidence: computeConfidence(curves, speakers, cal, raw, runs, fr, frames),
       stability: ctx.stability.info,
+      intro: ctx.introInfo ? { cameraId: ctx.introInfo.cameraId, hostId: speakers[ctx.introInfo.hostIndex].id, forced: ctx.introInfo.forced } : null,
       style: style
     };
   }
@@ -1803,7 +1813,7 @@
   }
 
   return {
-    VERSION: "0.24.0",
+    VERSION: "0.25.0",
     DEFAULT_STYLE: DEFAULT_STYLE,
     DEFAULT_SPEAKER: DEFAULT_SPEAKER,
     PRESETS: PRESETS,

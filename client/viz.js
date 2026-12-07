@@ -75,7 +75,7 @@
     ctx.font = "10px -apple-system, Segoe UI, sans-serif";
     var d = this.data;
     if (!d) {
-      ctx.fillStyle = "#666"; ctx.fillText("Scan a sequence, then Analyze waveforms.", 10, H / 2);
+      ctx.fillStyle = "#666"; ctx.fillText("Scan a sequence, then Analyze.", 10, H / 2);
       return;
     }
     var RULER = 14, STRIP = 30, GAP = 4;

@@ -191,6 +191,7 @@
         }
         state.result = null; state.curves = {}; state.motion = {}; state.framing = {};
         state.tx = { segments: null, suggestions: [], off: {}, nudges: {} };
+        $("stepSetup").open = true;
         loadCachedTranscript();
       }
       // Cameras moved into a multicam nest: a camera left pointing at an empty track can't be seen (nor checked
@@ -219,7 +220,7 @@
           state.config.speakers.map(function (sp) { return sp.name + " = Ch " + (sp.channel + 1); }).join(", ") + ").");
       }
       renderAll();
-      status("Sequence ready. Check speakers and cameras, then Analyze waveforms.", "ok", 0);
+      status("Sequence ready. Check speakers and cameras, then Analyze.", "ok", 0);
     });
   });
 
@@ -1130,8 +1131,9 @@
         state.curves[curveKey(sp)] = demoCurves[dk];
       });
       state.config.cameras.forEach(function (c) { if (c.moving) state.motion[motionKey(c)] = window.PD_DEMO.motion(state.seq, c.videoTrack); });
-      replan(); renderCameras();
-      if (blindCameras().length) status(blindMessage(blindCameras()), "err"); else status("Demo analysis ready.", "ok", 1);
+      if (transcribeFirst() && !state.tx.segments) setSegments(window.PD_DEMO.transcript(), "Demo transcript loaded.");
+      replan(); runCleanup(); replan(); renderCameras();
+      if (blindCameras().length) status(blindMessage(blindCameras()), "err"); else { status("Demo analysis ready.", "ok", 1); $("stepSetup").open = false; }
       return;
     }
     if (!state.tools.ffmpeg) throw new Error("ffmpeg is not available. See Settings.");
@@ -1152,14 +1154,32 @@
       log("Analyzed " + total + " mic track(s) in " + ((Date.now() - t0) / 1000).toFixed(1) + " s");
       return analyzeMotion();
     }).then(function () {
+      return transcribeBeforeCut();
+    }).then(function () {
       replan();
+      // The transcript's speakers (and so the intro's host) come from the speech the plan found: read it again.
+      if (state.tx.segments) { runCleanup(); replan(); }
+      var ir = state.result && state.result.intro;
+      if (ir && ir.forced) log("The intro opens on the solo cam even though it reads as moving or framed on someone else at the welcome: check that shot.");
       warnIdenticalMics();
       renderSpeakers(); renderCameras();
       var blind = blindCameras();
       if (blind.length) status(blindMessage(blind), "err");
       else if ($("statusText").className !== "err") status("Analysis ready \u2014 tweak the style and watch the preview update.", "ok", 1);
+      // Setup is done: fold it away so the preview sits near the top.
+      if (!blind.length) $("stepSetup").open = false;
     });
   });
+
+  /** "Transcribe when analyzing" (on by default): the cut needs the transcript to find the show's intro (solo cam, then the
+   *  wide for the name tags) and the cleanup cuts the camera changes across. Saved transcripts are reused. */
+  function transcribeFirst() { return load("transcribeFirst", true) !== false; }
+  function transcribeBeforeCut() {
+    if (!transcribeFirst() || state.tx.segments) return null;
+    if (!state.tools.whisper) { log("Transcribe when analyzing is on, but the bundled transcriber was not found (see Settings): cutting without a transcript, so no intro."); return null; }
+    log("No transcript for this sequence yet: transcribing before cutting (finds the intro and the cleanup cuts).");
+    return runTranscription().then(null, function (e) { log("Transcription failed, cutting without it: " + e.message); });
+  }
 
   /** Camera-movement check for cameras marked as moving (decodes their video at low resolution). */
   function analyzeMotion() {
@@ -1300,7 +1320,7 @@
           }) };
       })
     });
-    $("vizHint").textContent = "click = jump playhead · drag = lock a camera · wheel = zoom";
+    $("vizHint").textContent = "click: playhead · drag: lock a camera · wheel: zoom";
     renderStats(); setButtons();
     refreshSpeakerLevels();
   }
@@ -2088,15 +2108,23 @@
       if (isStart) state.seq.inSec = sec; else state.seq.outSec = sec;
       state.config.range = "inout"; saveConfig(); renderRangeSelect();
       state.result = null; replan();
-      status((isStart ? "In" : "Out") + " point set at " + fmt(sec) + (curvesReady() ? ": re-planned the show." : ". Click Analyze waveforms to cut only the show."), curvesReady() ? "ok" : "", 0);
+      status((isStart ? "In" : "Out") + " point set at " + fmt(sec) + (curvesReady() ? ": re-planned the show." : ". Click Analyze to cut only the show."), curvesReady() ? "ok" : "", 0);
     }
     if (!inPremiere) { done(); return; }
     return callHost("setInOut", [JSON.stringify(arg)]).then(done);
   });
 
   var transcribe = guard(function () {
-    if (!state.seq) throw new Error("Scan a sequence first.");
-    if (!inPremiere) { setSegments(window.PD_DEMO.transcript(), "Demo transcript loaded."); return; }
+    return runTranscription().then(function () {
+      if (state.tx.segments) status("Transcript ready — " + state.tx.suggestions.length + " suggested cuts.", "ok", 1);
+    });
+  });
+  function runTranscription() {
+    if (!state.seq) return Promise.reject(new Error("Scan a sequence first."));
+    if (!inPremiere) { setSegments(window.PD_DEMO.transcript(), "Demo transcript loaded."); return Promise.resolve(); }
+    return Promise.resolve().then(transcribeNow);
+  }
+  function transcribeNow() {
     if (!state.tools.ffmpeg) throw new Error("ffmpeg is not available. See Settings.");
     if (!state.tools.whisper) throw new Error("The bundled transcriber was not found. See Settings.");
     var spk = state.config.speakers.filter(function (s) { return s.enabled !== false; });
@@ -2116,9 +2144,9 @@
     }).then(function (segs) {
       saveTranscript(segs, "whisper");
       setSegments(segs, "Transcribed " + segs.length + " lines in " + Math.round((Date.now() - t0) / 1000) + " s.");
-      status("Transcript ready — " + state.tx.suggestions.length + " suggested cuts.", "ok", 1);
+      log("Transcribed " + segs.length + " lines in " + Math.round((Date.now() - t0) / 1000) + " s.");
     });
-  });
+  }
 
   function loadTranscriptFile(file) {
     var r = new FileReader();
@@ -2836,6 +2864,75 @@
     $("btnSugCsv").disabled = !sel || !hasNode;
     $("btnSugClaude").disabled = !state.tx.segments;
     $("btnSugReport").disabled = !state.tx.segments;
+    $("btnTxNow").disabled = b || !state.seq;
+    renderSteps();
+  }
+
+  // ------------------------------------------------------ the four steps
+  function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+  function setCheck(id, kind, text) {
+    var row = $(id);
+    ["ok", "todo", "off", "warn"].forEach(function (k) { row.classList.toggle(k, k === kind); });
+    $(id + "Text").textContent = text;
+  }
+  function setStep(id, kind) {
+    var st = $(id);
+    ["done", "current", "locked"].forEach(function (k) { st.classList.toggle(k, k === kind); });
+  }
+  /** Step headers, the Analyze checklist and the intro line follow what's been done so far. */
+  function renderSteps() {
+    var seq = state.seq, cfg = state.config, on = function (x) { return x.enabled !== false; };
+    var spk = seq && cfg ? cfg.speakers.filter(on) : [], cams = seq && cfg ? cfg.cameras.filter(on) : [];
+    var setupOk = !!seq && spk.length > 0 && cams.length > 0;
+    $("setupSum").textContent = !seq ? "scan a sequence to begin" : plural(spk.length, "speaker") + " · " + plural(cams.length, "camera");
+
+    var tx = state.tx.segments, tf = transcribeFirst(), canTx = !inPremiere || !!state.tools.whisper;
+    setCheck("chkTranscript", tx ? "ok" : tf ? (canTx ? "todo" : "warn") : "off",
+      tx ? ($("txStatus").textContent || plural(tx.length, "line"))
+        : tf ? (canTx ? "made when you analyze (a few minutes the first time), for the intro and the cleanup cuts" : "the transcriber wasn't found (see Settings): no intro cut")
+        : "skipped: no intro cut and no cleanup cuts");
+    $("transcribeFirst").checked = tf;
+    $("transcribeFirst").parentNode.classList.toggle("hidden", !!tx);
+    $("btnTxNow").textContent = tx ? "Redo" : "Transcribe now";
+    $("btnTranscribe").textContent = tx ? "Transcribe again" : "Transcribe timeline";
+    $("btnTranscribe").classList.toggle("primary", !tx);
+    $("btnTxNow").title = tx ? "Transcribe the timeline again, offline" : "Transcribe the timeline now, offline";
+
+    var waves = !!seq && curvesReady();
+    setCheck("chkWaves", waves ? "ok" : "todo", waves ? "read for " + plural(spk.length, "mic") : plural(spk.length, "mic") + " to read");
+    var moving = cams.filter(function (c) { return c.moving; });
+    $("chkMotion").classList.toggle("hidden", !moving.length);
+    var mDone = moving.every(function (c) { return state.motion[motionKey(c)]; });
+    setCheck("chkMotion", mDone ? "ok" : "todo", (mDone ? "checked: " : "to check: ") + moving.map(function (c) { return c.name; }).join(", "));
+    var willTx = !tx && tf && canTx;
+    $("btnAnalyze").textContent = waves ? (willTx ? "Transcribe and analyze again" : "Analyze again") : (willTx ? "Transcribe and analyze" : "Analyze");
+    $("btnAnalyze").classList.toggle("primary", !waves); // once done, Build is the next thing to press
+    $("analyzeSum").textContent = waves ? (tx ? "transcript, mics" : "mics") + (moving.length ? ", camera moves" : "") : "";
+
+    var has = !!state.result;
+    renderIntroLine(has, tx);
+    $("buildSum").textContent = has ? "" : "after the review";
+    setStep("stepSetup", setupOk ? "done" : "current");
+    setStep("stepAnalyze", waves ? "done" : setupOk ? "current" : "locked");
+    setStep("stepReview", has ? "current" : "locked");
+    setStep("stepBuild", has ? "" : "locked");
+  }
+  function renderIntroLine(has, tx) {
+    var line = $("introLine"), it = state.tx.intro, ir = state.result && state.result.intro, text = "", warn = false;
+    var nameOf = function (list, id) { var m = (list || []).filter(function (x) { return x.id === id; })[0]; return m ? m.name : id; };
+    if (!has) text = "";
+    else if (it && ir) {
+      text = "Intro: " + nameOf(state.config.cameras, ir.cameraId) + " on " + nameOf(state.config.speakers, ir.hostId) + " from " + fmt(it.welcomeSec) +
+        ", then the wide from " + fmt(it.wideSec) + " for the name tags.";
+      if (ir.forced) { text += " The camera reads as moving or on someone else there: check that shot."; warn = true; }
+    } else if (it && state.config.introCut === false) text = "Intro cut is off.";
+    else if (it) text = "The welcome at " + fmt(it.welcomeSec) + " is outside the range being cut.";
+    else if (!tx) { text = "No intro: it needs a transcript (step 2)."; warn = true; }
+    else { text = state.cleanupOpts.showName ? "No intro: “welcome to " + state.cleanupOpts.showName + "” isn't in the transcript." : "No intro: set the show name in Settings."; warn = true; }
+    line.classList.toggle("hidden", !text);
+    line.classList.toggle("warn", warn);
+    $("introLineText").textContent = text;
+    $("introLineEdit").classList.toggle("hidden", !it);
   }
 
   var viz = new window.PDViz($("viz"), $("vizScroll"));
@@ -2870,7 +2967,7 @@
   $("setupSelect").onchange = function () { chooseSetup(this.value); };
   $("rangeSelect").onchange = function () {
     state.config.range = this.value; saveConfig(); state.result = null; replan();
-    status(curvesReady() ? "Range changed: re-planned." : "Range changed \u2014 click Analyze waveforms.", "", 0);
+    status(curvesReady() ? "Range changed: re-planned." : "Range changed \u2014 click Analyze.", "", 0);
   };
   $("btnSaveSetup").onclick = saveSetup;
   $("btnDeleteSetup").onclick = deleteSetup;
@@ -2889,6 +2986,9 @@
     renderCameras(); changed();
   };
   $("btnTranscribe").onclick = transcribe;
+  $("btnTxNow").onclick = transcribe;
+  $("txFileAnalyze").onchange = function () { if (this.files[0]) loadTranscriptFile(this.files[0]); this.value = ""; };
+  $("introLineEdit").onclick = function (e) { e.preventDefault(); document.querySelector('.tab[data-tab="cleanup"]').click(); $("introCard").scrollIntoView(); };
   $("txFile").onchange = function () { if (this.files[0]) loadTranscriptFile(this.files[0]); this.value = ""; };
   $("sugAll").onclick = function () { state.tx.off = {}; renderSuggestions(); refreshVizCleanup(); setButtons(); };
   $("sugNone").onclick = function () { state.tx.suggestions.forEach(function (s) { state.tx.off[s.id] = true; }); renderSuggestions(); refreshVizCleanup(); setButtons(); };
@@ -2981,6 +3081,8 @@
   renderShortcutSetup();
   $("btnIntroMarkers").onclick = markNames;
   $("btnIntroClear").onclick = clearNames;
+  $("transcribeFirst").checked = transcribeFirst();
+  $("transcribeFirst").onchange = function () { store("transcribeFirst", this.checked); renderSteps(); };
   $("introCut").onchange = function () { state.config.introCut = this.checked; changed(true); };
   $("introHold").onchange = function () { state.config.introHoldSec = Math.max(0, Math.min(60, +this.value || 0)); changed(true); renderIntro(); };
   $("btnReloadBanner").onclick = reloadPanel;
